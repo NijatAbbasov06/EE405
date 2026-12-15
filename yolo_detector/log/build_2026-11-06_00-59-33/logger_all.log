@@ -1,0 +1,93 @@
+[0.416s] [34mcolcon[0m [1;30mDEBUG[0m [32mCommand line arguments: ['/home/ubuntu/.local/bin/colcon', 'build', '--event-handlers', 'console_direct+', '--cmake-args', '--DCMAKE_BUILD_TYPE=Release'][0m
+[0.416s] [34mcolcon[0m [1;30mDEBUG[0m [32mParsed command line arguments: Namespace(log_base=None, log_level=None, verb_name='build', build_base='build', install_base='install', merge_install=False, symlink_install=False, test_result_base=None, continue_on_error=False, executor='parallel', parallel_workers=6, event_handlers=['console_direct+'], ignore_user_meta=False, metas=['./colcon.meta'], base_paths=['.'], packages_ignore=None, packages_ignore_regex=None, paths=None, packages_up_to=None, packages_up_to_regex=None, packages_above=None, packages_above_and_dependencies=None, packages_above_depth=None, packages_select_by_dep=None, packages_skip_by_dep=None, packages_skip_up_to=None, packages_select_build_failed=False, packages_skip_build_finished=False, packages_select_test_failures=False, packages_skip_test_passed=False, packages_select=None, packages_skip=None, packages_select_regex=None, packages_skip_regex=None, packages_start=None, packages_end=None, allow_overriding=[], cmake_args=['--DCMAKE_BUILD_TYPE=Release'], cmake_target=None, cmake_target_skip_unavailable=False, cmake_clean_cache=False, cmake_clean_first=False, cmake_force_configure=False, ament_cmake_args=None, catkin_cmake_args=None, catkin_skip_building_tests=False, verb_parser=<colcon_defaults.argument_parser.defaults.DefaultArgumentsDecorator object at 0xffff9c6af340>, verb_extension=<colcon_core.verb.build.BuildVerb object at 0xffff9c804610>, main=<bound method BuildVerb.main of <colcon_core.verb.build.BuildVerb object at 0xffff9c804610>>)[0m
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(colcon_meta) check parameters
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(recursive) check parameters
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(ignore) check parameters
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(path) check parameters
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(colcon_meta) discover
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(recursive) discover
+[0.526s] [34mcolcon.colcon_core.package_discovery[0m [1;30mINFO[0m Crawling recursively for packages in '/home/ubuntu/ros2_ws/src/yolo_detector'
+[0.527s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extensions ['ignore', 'ignore_ament_install']
+[0.527s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extension 'ignore'
+[0.527s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extension 'ignore_ament_install'
+[0.527s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extensions ['colcon_pkg']
+[0.527s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extension 'colcon_pkg'
+[0.527s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extensions ['colcon_meta']
+[0.528s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extension 'colcon_meta'
+[0.528s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extensions ['ros']
+[0.528s] [34mcolcon.colcon_core.package_identification[0m [1;30mLevel 1[0m _identify(.) by extension 'ros'
+[0.567s] [34mcolcon.colcon_core.package_identification[0m [1;30mDEBUG[0m [32mPackage '.' with type 'ros.ament_python' and name 'yolo_detector'[0m
+[0.567s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(recursive) using defaults
+[0.567s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(ignore) discover
+[0.567s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(ignore) using defaults
+[0.567s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(path) discover
+[0.567s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(path) using defaults
+[0.610s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(prefix_path) check parameters
+[0.610s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(prefix_path) discover
+[0.623s] [34mcolcon.colcon_installed_package_information.package_discovery[0m [1;30mDEBUG[0m [32mFound 25 installed packages in /home/ubuntu/ros2_ws/install[0m
+[0.625s] [34mcolcon.colcon_installed_package_information.package_discovery[0m [1;30mDEBUG[0m [32mFound 14 installed packages in /home/ubuntu/third_party_ros2/rtabmap_ws/install[0m
+[0.626s] [34mcolcon.colcon_installed_package_information.package_discovery[0m [1;30mDEBUG[0m [32mFound 3 installed packages in /home/ubuntu/third_party_ros2/orbbec_ws/install[0m
+[0.628s] [34mcolcon.colcon_installed_package_information.package_discovery[0m [1;30mDEBUG[0m [32mFound 15 installed packages in /home/ubuntu/third_party_ros2/third_party_ws/install[0m
+[0.631s] [34mcolcon.colcon_installed_package_information.package_discovery[0m [1;30mDEBUG[0m [32mFound 357 installed packages in /opt/ros/humble[0m
+[0.634s] [34mcolcon.colcon_core.package_discovery[0m [1;30mLevel 1[0m discover_packages(prefix_path) using defaults
+[0.752s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'cmake_args' from command line to '['--DCMAKE_BUILD_TYPE=Release']'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'cmake_target' from command line to 'None'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'cmake_clean_cache' from command line to 'False'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'cmake_clean_first' from command line to 'False'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'cmake_force_configure' from command line to 'False'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'ament_cmake_args' from command line to 'None'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'catkin_cmake_args' from command line to 'None'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mLevel 5[0m set package 'yolo_detector' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.753s] [34mcolcon.colcon_core.verb[0m [1;30mDEBUG[0m [32mBuilding package 'yolo_detector' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': ['--DCMAKE_BUILD_TYPE=Release'], 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector', 'merge_install': False, 'path': '/home/ubuntu/ros2_ws/src/yolo_detector', 'symlink_install': False, 'test_result_base': None}[0m
+[0.754s] [34mcolcon.colcon_core.executor[0m [1;30mINFO[0m Executing jobs using 'parallel' executor
+[0.756s] [34mcolcon.colcon_parallel_executor.executor.parallel[0m [1;30mDEBUG[0m [32mrun_until_complete[0m
+[0.756s] [34mcolcon.colcon_ros.task.ament_python.build[0m [1;30mINFO[0m Building ROS package in '/home/ubuntu/ros2_ws/src/yolo_detector' with build type 'ament_python'
+[0.757s] [34mcolcon.colcon_core.shell[0m [1;30mLevel 1[0m create_environment_hook('yolo_detector', 'ament_prefix_path')
+[0.764s] [34mcolcon.colcon_core.plugin_system[0m [1;30mINFO[0m Skipping extension 'colcon_core.shell.bat': Not used on non-Windows systems
+[0.764s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating environment hook '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/hook/ament_prefix_path.ps1'
+[0.766s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating environment descriptor '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/hook/ament_prefix_path.dsv'
+[0.767s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating environment hook '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/hook/ament_prefix_path.sh'
+[0.769s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.769s] [34mcolcon.colcon_core.shell[0m [1;30mDEBUG[0m [32mSkip shell extension 'dsv' for command environment[0m
+[2.173s] [34mcolcon.colcon_core.task.python.build[0m [1;30mINFO[0m Building Python package in '/home/ubuntu/ros2_ws/src/yolo_detector'
+[2.174s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[2.174s] [34mcolcon.colcon_core.shell[0m [1;30mDEBUG[0m [32mSkip shell extension 'dsv' for command environment[0m
+[4.556s] [34mcolcon.colcon_core.event_handler.log_command[0m [1;30mDEBUG[0m [32mInvoking command in '/home/ubuntu/ros2_ws/src/yolo_detector': PYTHONPATH=/home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/prefix_override:/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated setup.py egg_info --egg-base build/yolo_detector build --build-base /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build install --record /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/install.log --single-version-externally-managed install_data[0m
+[6.663s] [34mcolcon.colcon_core.event_handler.log_command[0m [1;30mDEBUG[0m [32mInvoked command in '/home/ubuntu/ros2_ws/src/yolo_detector' returned '0': PYTHONPATH=/home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/prefix_override:/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated setup.py egg_info --egg-base build/yolo_detector build --build-base /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build install --record /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/install.log --single-version-externally-managed install_data[0m
+[6.677s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector' for CMake module files
+[6.678s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector' for CMake config files
+[6.681s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib'
+[6.682s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/bin'
+[6.682s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/pkgconfig/yolo_detector.pc'
+[6.683s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages'
+[6.683s] [34mcolcon.colcon_core.shell[0m [1;30mLevel 1[0m create_environment_hook('yolo_detector', 'pythonpath')
+[6.684s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating environment hook '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/hook/pythonpath.ps1'
+[6.686s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating environment descriptor '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/hook/pythonpath.dsv'
+[6.687s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating environment hook '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/hook/pythonpath.sh'
+[6.689s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m checking '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/bin'
+[6.689s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m create_environment_scripts_only(yolo_detector)
+[6.691s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating package script '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/package.ps1'
+[6.694s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating package descriptor '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/package.dsv'
+[6.696s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating package script '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/package.sh'
+[6.699s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating package script '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/package.bash'
+[6.702s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating package script '/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/package.zsh'
+[6.704s] [34mcolcon.colcon_core.environment[0m [1;30mLevel 1[0m create_file_with_runtime_dependencies(/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/colcon-core/packages/yolo_detector)
+[6.706s] [34mcolcon.colcon_parallel_executor.executor.parallel[0m [1;30mDEBUG[0m [32mclosing loop[0m
+[6.707s] [34mcolcon.colcon_parallel_executor.executor.parallel[0m [1;30mDEBUG[0m [32mloop closed[0m
+[6.707s] [34mcolcon.colcon_parallel_executor.executor.parallel[0m [1;30mDEBUG[0m [32mrun_until_complete finished with '0'[0m
+[6.708s] [34mcolcon.colcon_core.event_reactor[0m [1;30mDEBUG[0m [32mjoining thread[0m
+[6.766s] [34mcolcon.colcon_core.plugin_system[0m [1;30mINFO[0m Skipping extension 'colcon_notification.desktop_notification.terminal_notifier': Not used on non-Darwin systems
+[6.767s] [34mcolcon.colcon_core.plugin_system[0m [1;30mINFO[0m Skipping extension 'colcon_notification.desktop_notification.win32': Not used on non-Windows systems
+[6.767s] [34mcolcon.colcon_notification.desktop_notification[0m [1;30mINFO[0m Sending desktop notification using 'notify2'
+[6.824s] [34mcolcon.colcon_core.event_reactor[0m [1;30mDEBUG[0m [32mjoined thread[0m
+[6.826s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix script '/home/ubuntu/ros2_ws/src/yolo_detector/install/local_setup.ps1'
+[6.829s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix util module '/home/ubuntu/ros2_ws/src/yolo_detector/install/_local_setup_util_ps1.py'
+[6.833s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix chain script '/home/ubuntu/ros2_ws/src/yolo_detector/install/setup.ps1'
+[6.843s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix script '/home/ubuntu/ros2_ws/src/yolo_detector/install/local_setup.sh'
+[6.845s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix util module '/home/ubuntu/ros2_ws/src/yolo_detector/install/_local_setup_util_sh.py'
+[6.847s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix chain script '/home/ubuntu/ros2_ws/src/yolo_detector/install/setup.sh'
+[6.856s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix script '/home/ubuntu/ros2_ws/src/yolo_detector/install/local_setup.bash'
+[6.858s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix chain script '/home/ubuntu/ros2_ws/src/yolo_detector/install/setup.bash'
+[6.866s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix script '/home/ubuntu/ros2_ws/src/yolo_detector/install/local_setup.zsh'
+[6.867s] [34mcolcon.colcon_core.shell[0m [1;30mINFO[0m Creating prefix chain script '/home/ubuntu/ros2_ws/src/yolo_detector/install/setup.zsh'

@@ -1,0 +1,58 @@
+running egg_info
+creating build/yolo_detector/yolo_detector.egg-info
+writing build/yolo_detector/yolo_detector.egg-info/PKG-INFO
+writing dependency_links to build/yolo_detector/yolo_detector.egg-info/dependency_links.txt
+writing entry points to build/yolo_detector/yolo_detector.egg-info/entry_points.txt
+writing requirements to build/yolo_detector/yolo_detector.egg-info/requires.txt
+writing top-level names to build/yolo_detector/yolo_detector.egg-info/top_level.txt
+writing manifest file 'build/yolo_detector/yolo_detector.egg-info/SOURCES.txt'
+reading manifest file 'build/yolo_detector/yolo_detector.egg-info/SOURCES.txt'
+writing manifest file 'build/yolo_detector/yolo_detector.egg-info/SOURCES.txt'
+running build
+running build_py
+creating /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build
+creating /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib
+creating /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector
+copying yolo_detector/yolo_pose_node.py -> /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector
+copying yolo_detector/__init__.py -> /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector
+copying yolo_detector/yolo_detection_node.py -> /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector
+creating /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils
+copying yolo_detector/utils/yolo_pose.py -> /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils
+copying yolo_detector/utils/__init__.py -> /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils
+copying yolo_detector/utils/marker_detector.py -> /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils
+running install
+running install_lib
+creating /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector
+creating /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils
+copying /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils/yolo_pose.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils
+copying /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils/__init__.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils
+copying /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/utils/marker_detector.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils
+copying /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/yolo_pose_node.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector
+copying /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/__init__.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector
+copying /home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/build/lib/yolo_detector/yolo_detection_node.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector
+byte-compiling /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils/yolo_pose.py to yolo_pose.cpython-310.pyc
+byte-compiling /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils/__init__.py to __init__.cpython-310.pyc
+  File "/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils/yolo_pose.py", line 59
+    success, rvec, tvec = # Your code here
+                          ^^^^^^^^^^^^^^^^
+SyntaxError: invalid syntax
+
+byte-compiling /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils/marker_detector.py to marker_detector.cpython-310.pyc
+byte-compiling /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/yolo_pose_node.py to yolo_pose_node.cpython-310.pyc
+byte-compiling /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/__init__.py to __init__.cpython-310.pyc
+byte-compiling /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/yolo_detection_node.py to yolo_detection_node.cpython-310.pyc
+running install_data
+creating /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/ament_index
+creating /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/ament_index/resource_index
+creating /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/ament_index/resource_index/packages
+copying resource/yolo_detector -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/ament_index/resource_index/packages
+copying package.xml -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector
+creating /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/launch
+copying launch/detection.launch.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/launch
+copying launch/pose_estimation.launch.py -> /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/share/yolo_detector/launch
+running install_egg_info
+Copying build/yolo_detector/yolo_detector.egg-info to /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector-0.0.0-py3.10.egg-info
+running install_scripts
+Installing detection_node script to /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/yolo_detector
+Installing pose_node script to /home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/yolo_detector
+writing list of installed files to '/home/ubuntu/ros2_ws/src/yolo_detector/build/yolo_detector/install.log'

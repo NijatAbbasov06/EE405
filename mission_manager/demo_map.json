@@ -1,0 +1,33 @@
+{
+  "scan_status": "complete",
+
+  "robot": {
+    "holding": null
+  },
+
+  "zones": {
+    "A": {
+      "picture": "bird",
+      "cubes": ["green_cube"],
+      "free_spots": []
+    },
+
+    "B": {
+      "picture": "horse",
+      "cubes": ["blue_cube"],
+      "free_spots": ["side"]
+    },
+
+    "C": {
+      "picture": "dog",
+      "cubes": ["red_cube"],
+      "free_spots": ["chair_clear"]
+    }
+  },
+
+  "objects": {
+    "chair": {"waypoint": "C"},
+    "hole": {"waypoint": "C"},
+    "red_button": {"waypoint": "A"}
+  }
+}

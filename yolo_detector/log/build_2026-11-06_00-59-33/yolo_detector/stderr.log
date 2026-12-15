@@ -1,0 +1,5 @@
+  File "/home/ubuntu/ros2_ws/src/yolo_detector/install/yolo_detector/lib/python3.10/site-packages/yolo_detector/utils/yolo_pose.py", line 59
+    success, rvec, tvec = # Your code here
+                          ^^^^^^^^^^^^^^^^
+SyntaxError: invalid syntax
+
