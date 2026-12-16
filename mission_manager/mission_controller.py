@@ -375,7 +375,7 @@ def run(node, text, args):
 # MAIN VOICE LOOP
 # ============================================
 
-def main(continuous=False):
+def main(continuous=True):
 
     p = argparse.ArgumentParser()
 
