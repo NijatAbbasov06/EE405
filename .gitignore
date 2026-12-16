@@ -5,3 +5,4 @@
 !/manipulation_experiment/
 __pycache__/
 *.pyc
+!/slam/
