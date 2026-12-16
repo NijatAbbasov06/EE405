@@ -28,7 +28,7 @@ from qwen_planner import (
     plan_mission,
 )
 
-from zone_inventory import verified_cube_action
+from zone_inventory import verified_cube_action, write_json
 
 from pick_cube import pick_cube
 from place_cube import place_cube
@@ -52,7 +52,7 @@ FIXTURE_ACTIONS = {
     "insert_cube"
 }
 
-STOP = {
+HANDLERS = {
     fn.__name__: fn
     for fn in (
         pick_cube,
@@ -270,7 +270,7 @@ def run(node, text, args):
         plan,
         return_home=True,
         execution_enabled=args.execute,
-        stop_actions=list(STOP)
+        registered_actions=list(HANDLERS)
     )
 
     node.preview.publish(
@@ -312,15 +312,35 @@ def run(node, text, args):
         if json.loads(path.read_text()) != world:
             raise RuntimeError("Inventory changed")
 
-        # Unfinished manipulation actions.
+        if name in HANDLERS:
+            if current != wp:
+                raise RuntimeError(f"{name} requires waypoint {wp}")
 
-        if name in STOP:
+            updated = deepcopy(world)
+            if name in ARM_ACTIONS:
+                with verified_cube_action(updated, step, wp) as actual:
+                    if actual != level:
+                        raise RuntimeError("Cube level changed")
+            else:
+                apply_fixture(updated, step, wp)
 
-            STOP[name](step)
+            pending = dict(world, scan_status="uncertain",
+                           pending_action=dict(step, waypoint=wp))
+            write_json(path, pending)
+            try:
+                ok = HANDLERS[name](step.copy())
+            except NotImplementedError:
+                if json.loads(path.read_text()) == pending:
+                    write_json(path, world)
+                raise
 
-            raise RuntimeError(
-                "Manipulation disabled"
-            )
+            if ok is not True:
+                raise RuntimeError(f"{name} did not confirm success")
+            if json.loads(path.read_text()) != pending:
+                raise RuntimeError("Inventory changed during action")
+            write_json(path, updated)
+            world = updated
+            continue
 
         # Navigation actions.
 
@@ -355,7 +375,7 @@ def run(node, text, args):
 # MAIN VOICE LOOP
 # ============================================
 
-def main(continuous=False):
+def main(continuous=True):
 
     p = argparse.ArgumentParser()
 
