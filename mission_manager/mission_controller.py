@@ -4,7 +4,6 @@ import json
 import re
 
 from copy import deepcopy
-from pathlib import Path
 
 import rclpy
 
@@ -28,18 +27,24 @@ from qwen_planner import (
     plan_mission,
 )
 
-from zone_inventory import verified_cube_action
+from zone_inventory import verified_cube_action, write_json
 
 from pick_cube import pick_cube
 from place_cube import place_cube
 from stack_cube import stack_cube
 from push_red_button import push_button
-from insert_cube_into_hole import insert_cube
 
 
 # ============================================
 # ACTION REGISTRY
 # ============================================
+
+ACTION_FUNCTIONS = {
+    "pick_cube": pick_cube,
+    "place_cube": place_cube,
+    "stack_cube": stack_cube,
+    "push_button": push_button
+}
 
 ARM_ACTIONS = {
     "pick_cube",
@@ -51,18 +56,6 @@ FIXTURE_ACTIONS = {
     "push_button",
     "insert_cube"
 }
-
-STOP = {
-    fn.__name__: fn
-    for fn in (
-        pick_cube,
-        place_cube,
-        stack_cube,
-        push_button,
-        insert_cube
-    )
-}
-
 
 # ============================================
 # SIMULATED BUTTON AND INSERTION
@@ -102,10 +95,15 @@ def apply_fixture(world, step, waypoint):
 
 
 class MissionNode(Node):
-    def __init__(self, topic):
+    def __init__(self):
         super().__init__("mission_controller")
         self.instruction = None
-        self.sub = self.create_subscription(String, topic, self.receive, 10)
+        self.sub = self.create_subscription(
+            String,
+            ROS_COMMAND_TOPIC,
+            self.receive,
+            10
+        )
         self.status = self.create_publisher(String, "/mission_manager/status", 10)
         self.preview = self.create_publisher(String, ROS_PLAN_TOPIC, 10)
 
@@ -185,12 +183,12 @@ def run(node, text, args):
             "Unclear number. Say twice for two presses."
         )
 
-    parse_instruction(text)
+    goals, _ = parse_instruction(text)
 
-    path = args.world or ZONE_MAP
+    if args.execute and any(g["kind"] == "insert" for g in goals):
+        raise RuntimeError("Cube insertion is not implemented")
 
-    if args.demo:
-        path = ZONE_MAP.with_name("demo_map.json")
+    path = ZONE_MAP
 
     world = (
         json.loads(path.read_text())
@@ -236,11 +234,7 @@ def run(node, text, args):
 
     node.report("Planning: " + text)
 
-    plan = plan_mission(
-        text,
-        world,
-        offline=args.offline
-    )
+    plan = plan_mission(text, world)
 
     if (
         plan.get("status") != "ready"
@@ -254,23 +248,12 @@ def run(node, text, args):
     # 4. VALIDATE COMPLETE ROUTE
     # ========================================
 
-    route, sim = prepare_route(
-        dict(plan, return_home=False),
-        world,
-        path
-    )
-
-    # Automatically append return home.
-
-    route.append(
-        ({"action": "return_home"}, "home", 1)
-    )
+    route, sim = prepare_route(plan, world, path)
 
     preview = dict(
         plan,
-        return_home=True,
         execution_enabled=args.execute,
-        stop_actions=list(STOP)
+        stop_actions=["insert_cube"]
     )
 
     node.preview.publish(
@@ -312,15 +295,56 @@ def run(node, text, args):
         if json.loads(path.read_text()) != world:
             raise RuntimeError("Inventory changed")
 
-        # Unfinished manipulation actions.
+        # Manipulation actions
 
-        if name in STOP:
+        if name in ACTION_FUNCTIONS:
 
-            STOP[name](step)
+            if current != wp:
+                raise RuntimeError(
+                    f"{name} requires waypoint {wp}"
+                )
 
-            raise RuntimeError(
-                "Manipulation disabled"
-            )
+            action = ACTION_FUNCTIONS[name]
+
+            if name in ARM_ACTIONS:
+
+                with verified_cube_action(
+                    world, step, wp, path=path
+                ) as actual:
+
+                    if actual != level:
+                        raise RuntimeError("Cube level changed")
+
+                    if action(step) is not True:
+                        raise RuntimeError(
+                            f"{name} failed at {wp}"
+                        )
+
+            else:
+
+                updated = deepcopy(world)
+
+                apply_fixture(updated, step, wp)
+
+                write_json(
+                    path,
+                    dict(
+                        world,
+                        scan_status="uncertain",
+                        pending_action=step
+                    )
+                )
+
+                if action(step) is not True:
+                    raise RuntimeError(
+                        f"{name} failed at {wp}"
+                    )
+
+                write_json(path, updated)
+
+                world = updated
+
+            continue
 
         # Navigation actions.
 
@@ -338,57 +362,26 @@ def run(node, text, args):
     # 6. MISSION RESULT
     # ========================================
 
-    if not args.execute:
+    result = world if args.execute else sim
 
-        node.report(
-            f"SIM inserted {sim.get('inserted', [])}, "
-            f"button presses {sim.get('button_presses', 0)}"
-        )
+    held = result["robot"].get("holding")
 
     node.report(
-        f"{mode} home. "
-        f"Holding {plan['holding'] or 'nothing'}"
+        f"{mode} mission complete. "
+        f"Recorded holding: {held or 'nothing'}"
     )
-
 
 # ============================================
 # MAIN VOICE LOOP
 # ============================================
 
-def main(continuous=False):
+def main():
 
     p = argparse.ArgumentParser()
 
-    p.add_argument("--instruction", "--text")
-
-    p.add_argument(
-        "--topic",
-        default=ROS_COMMAND_TOPIC
-    )
-
-    p.add_argument(
-        "--offline",
-        action="store_true"
-    )
-
-    modes = p.add_mutually_exclusive_group()
-
-    modes.add_argument("--world", type=Path)
-
-    modes.add_argument(
-        "--demo",
-        action="store_true"
-    )
-
-    modes.add_argument(
-        "--execute",
-        action="store_true"
-    )
+    p.add_argument("--execute", action="store_true")
 
     args = p.parse_args()
-
-    if args.execute and args.offline:
-        p.error("--offline is simulation only")
 
     lock = ZONE_MAP.with_name(
         ".mission.lock"
@@ -404,22 +397,18 @@ def main(continuous=False):
         signal_handler_options=SignalHandlerOptions.NO
     )
 
-    node = MissionNode(args.topic)
+    node = MissionNode()
 
     try:
 
         while rclpy.ok():
 
-            node.instruction = args.instruction
+            node.instruction = None
 
-            if node.instruction is None:
-
-                print(
-                    "LIVE ready"
-                    if args.execute
-                    else "SIM ready",
-                    flush=True
-                )
+            print(
+                "LIVE ready" if args.execute else "SIM ready",
+                flush=True
+            )
 
             while rclpy.ok() and node.instruction is None:
 
@@ -445,19 +434,12 @@ def main(continuous=False):
 
                 node.report(f"STOPPED - {error}")
 
-                if (
-                    args.execute
-                    or not continuous
-                    or args.instruction is not None
-                ):
+                if args.execute:
                     return 1
-
-            if not continuous or args.instruction is not None:
-                return 0
 
             node.sub = node.create_subscription(
                 String,
-                args.topic,
+                ROS_COMMAND_TOPIC,
                 node.receive,
                 1
             )
