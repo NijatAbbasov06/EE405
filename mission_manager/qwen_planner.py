@@ -2,6 +2,7 @@
 """Ask the local Qwen model for a mission action list."""
 
 import json
+import re
 import queue
 import sys
 import threading
@@ -22,32 +23,34 @@ OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 MODEL_NAME = "qwen3.5:2b"
 OLLAMA_TIMEOUT = 180
 MAX_ACTIONS = 24
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 3
+THINK = False          # True: Qwen's own thinking before the JSON (slower)
 WORLD_FILE = Path(__file__).with_name("zone_map.json")
 
 NAME = {"type": "string", "minLength": 1}
-UPPER_LEVEL = {"type": "integer", "minimum": 2}
 ACTION_FIELDS = {
     "navigate_to": ({"target": NAME}, ()),
-    "pick_cube": ({"cube": NAME, "level": UPPER_LEVEL}, ("level",)),
+    "pick_cube": ({"cube": NAME}, ()),
     "place_cube": (
-        {"cube": NAME, "zone": NAME, "target": {"enum": ["auto", "chair", "hole_box"]}},
+        {
+            "cube": NAME,
+            "zone": NAME,
+            "target": {"enum": ["chair", "hole_box"]},
+        },
         ("target",),
     ),
-    "stack_cube": (
-        {"cube": NAME, "on": NAME, "zone": NAME, "support_level": UPPER_LEVEL},
-        ("support_level",),
-    ),
+    "stack_cube": ({"cube": NAME, "on": NAME, "zone": NAME}, ()),
     "insert_cube": ({"cube": NAME, "target": {"enum": ["hole"]}}, ()),
     "push_button": ({"target": {"enum": ["red_button"]}}, ()),
 }
 
+
 ACTION_SCHEMA = {
     "type": "object",
-    "required": ["actions"],
+    "required": ["steps", "actions"],
     "additionalProperties": False,
     "properties": {
-        "reason": NAME,
+        "steps": NAME,
         "actions": {
             "type": "array",
             "maxItems": MAX_ACTIONS,
@@ -66,82 +69,152 @@ ACTION_SCHEMA = {
                 ]
             },
         },
+        "reason": NAME,
     },
 }
 
 SYSTEM_PROMPT = """
-Return one JSON object containing the complete ordered robot action list.
-Use the actual user instruction and the starting inventory. Example locations
-below are examples only. Use exact zone labels and cube IDs from the inventory.
+You plan actions for a robot with one gripper. There are three zones, each named
+after a picture. Every zone has a chair; cubes stand on the chairs. The fixtures
+are red_button and hole (the hole is in a box).
+You get the instruction and the inventory: each zone's cubes and fixtures, and
+what the gripper holds. Answer with one JSON object:
+"steps": the plan in words.
+  Line 0 is "goal:": the instruction restated, with the zone of every cube and
+  fixture it names, read from THIS inventory (never from the examples).
+  Then one line per action, each saying where the robot is and what it holds
+  after that action. A navigate_to line says why the robot goes there.
+"actions": the same plan as actions.
 
-LOCATION RULE FOR EVERY ACTION:
-1. Find the required zone. For pick_cube use the cube's current zone. For
-   stack_cube use the support cube's current zone. For place_cube use the
-   requested destination zone. For push_button use fixtures.red_button.
-   For insert_cube use fixtures.hole.
-2. If the robot's planned current zone differs from the required zone, emit
-   navigate_to with the required ZONE LABEL before the action. At the start
-   of a plan, the current zone is unknown. After each navigation remember
-   that zone. Check again for every action, including actions after "then".
-3. The words red_button and hole name fixtures, not navigation destinations.
-   Example: if fixtures.red_button is zebra, go to zebra, then push_button
-   with target red_button. If already in zebra, press without another trip.
+Actions:
+- navigate_to target=<zone>: drive to that zone. The first action is always
+  navigate_to. Before acting in another zone, navigate_to that zone.
+- pick_cube cube=<cube>: pick a cube in the current zone with an empty gripper.
+- place_cube cube=<held cube> zone=<current zone>: put the held cube on the chair.
+  Add target=hole_box only to put it on the box with the hole.
+- stack_cube cube=<held cube> on=<cube> zone=<current zone>: put the held cube on
+  top of another cube in the current zone.
+- insert_cube cube=<held cube> target=hole: put the held cube into the hole.
+- push_button target=red_button: press the button once, with an empty gripper.
 
-Use one gripper. Navigate before picking. Only pick an accessible, uncovered
-cube with an empty gripper. If a cube is covered, pick the upper cube first
-and put it down away from the support. On pickup, level 1 is the base and a
-higher level is the cube's position in the stack. Include level only above 1.
+Meanings:
+- "the cube in the X zone" = the cube listed under zone X.
+- "move / place / put A to / into / in the X zone" = pick A, navigate_to X, place_cube.
+- "stack A on / onto B", "put A on top of B" = pick A, navigate_to B's zone,
+  stack_cube cube=A on=B.
+- "insert A into the hole" = pick A, navigate_to the hole's zone, insert_cube.
+- "put A on the box with the hole / on the hole box" = pick A, navigate_to the
+  hole's zone, place_cube target=hole_box.
+- "switch / swap A and B" with A in zone X and B in zone Y = navigate_to X, pick A,
+  navigate_to Y, place_cube A, pick B, navigate_to X, place_cube B.
+- "press the button" = navigate_to the button's zone, push_button. "twice" = two
+  push_button actions.
+- "it" = the cube named earlier in the instruction.
+- "then" = start the next part after the previous part is finished.
 
-Use place_cube for putting a held cube down. Supply cube and zone. Specify
-target chair or hole_box only when the user asks for that surface. The arm
-selects the exact position. Use stack_cube for putting it on another cube.
-Supply cube, on, and zone. Include support_level only above level 1.
-Remember each new cube location and whether the gripper is occupied.
-
-Use insert_cube with target hole for putting a cube INSIDE the hole.
-place_cube with target hole_box puts it ON the box and is a different action.
-Press with an empty gripper. Emit one push_button per requested press.
-For swaps, remember where each cube was moved. Use a third zone as temporary
-placement if needed. The controller handles returning home.
-
-If a required cube, zone, or fixture is unknown, or the mission is unsupported
-or ambiguous, return {"actions": [], "reason": "Explain what is missing"}.
-Return a complete plan or a reason. A home-only request with an empty gripper
-uses {"actions": []}.
-
-Example: "Go to bird, then press the red button twice." Button is in dog.
-{"actions":[
-  {"action":"navigate_to","target":"bird"},
-  {"action":"navigate_to","target":"dog"},
-  {"action":"push_button","target":"red_button"},
-  {"action":"push_button","target":"red_button"}
-]}
-
-Example: "Move blue from bird to dog, then press the red button."
-The blue cube is in bird. The button is in zebra.
-{"actions":[
-  {"action":"navigate_to","target":"bird"},
-  {"action":"pick_cube","cube":"blue_cube"},
-  {"action":"navigate_to","target":"dog"},
-  {"action":"place_cube","cube":"blue_cube","zone":"dog"},
-  {"action":"navigate_to","target":"zebra"},
-  {"action":"push_button","target":"red_button"}
-]}
-
-Example: "Take red, then insert it into the hole, then press the button."
-Blue is on top of red in zebra. The hole is in dog. The button is in bird.
-{"actions":[
-  {"action":"navigate_to","target":"zebra"},
-  {"action":"pick_cube","cube":"blue_cube","level":2},
-  {"action":"place_cube","cube":"blue_cube","zone":"zebra"},
-  {"action":"pick_cube","cube":"red_cube"},
-  {"action":"navigate_to","target":"dog"},
-  {"action":"insert_cube","cube":"red_cube","target":"hole"},
-  {"action":"navigate_to","target":"bird"},
-  {"action":"push_button","target":"red_button"}
-]}
+Rules:
+- Do every part of the instruction in order. The gripper is empty at the end.
+- After each action, update where each cube is, where the robot is and what it holds.
+- If the instruction names a zone, cube or fixture that is not in the inventory,
+  answer with "actions": [] and "reason" saying what is missing.
+- Never add return-home or scan actions.
 """.strip()
 
+
+def example(instruction, zones, steps, actions, reason=None):
+    question = {"instruction": instruction, "inventory": {"zones": zones, "holding": None}}
+    answer = {"steps": "\\n".join(steps), "actions": actions}
+    if reason:
+        answer["reason"] = reason
+    return [
+        {"role": "user", "content": json.dumps(question)},
+        {"role": "assistant", "content": json.dumps(answer)},
+    ]
+
+
+def _go(zone):
+    return {"action": "navigate_to", "target": zone}
+
+
+def _pick(cube):
+    return {"action": "pick_cube", "cube": cube}
+
+
+def _place(cube, zone, target="chair"):
+    return {"action": "place_cube", "cube": cube, "zone": zone, "target": target}
+
+
+PRESS = {"action": "push_button", "target": "red_button"}
+
+EXAMPLES = (
+    example(
+        "Switch the cube in the plane zone and the cube in the bicycle zone.",
+        {"bicycle": {"cubes": ["green_cube"], "fixtures": ["hole"]},
+         "dog": {"cubes": [], "fixtures": ["red_button"]},
+         "plane": {"cubes": ["blue_cube"], "fixtures": []}},
+        ["0. goal: swap the cube in plane (blue_cube) and the cube in bicycle (green_cube)",
+         "1. navigate_to plane (blue_cube is in plane) | robot: plane | holding: nothing",
+         "2. pick blue_cube | robot: plane | holding: blue_cube",
+         "3. navigate_to bicycle (blue_cube goes to bicycle) | robot: bicycle | holding: blue_cube",
+         "4. place blue_cube | robot: bicycle | holding: nothing",
+         "5. pick green_cube | robot: bicycle | holding: green_cube",
+         "6. navigate_to plane (green_cube goes to plane) | robot: plane | holding: green_cube",
+         "7. place green_cube | robot: plane | holding: nothing"],
+        [_go("plane"), _pick("blue_cube"), _go("bicycle"), _place("blue_cube", "bicycle"),
+         _pick("green_cube"), _go("plane"), _place("green_cube", "plane")],
+    )
+    + example(
+        "Place the cube in the zebra zone into the dog zone, then push the red button.",
+        {"zebra": {"cubes": ["green_cube"], "fixtures": []},
+         "horse": {"cubes": ["red_cube"], "fixtures": ["hole"]},
+         "dog": {"cubes": [], "fixtures": ["red_button"]}},
+        ["0. goal: move the cube in zebra (green_cube) to dog, then press red_button (red_button is in dog)",
+         "1. navigate_to zebra (green_cube is in zebra) | robot: zebra | holding: nothing",
+         "2. pick green_cube | robot: zebra | holding: green_cube",
+         "3. navigate_to dog (green_cube goes to dog) | robot: dog | holding: green_cube",
+         "4. place green_cube | robot: dog | holding: nothing",
+         "5. push red_button (robot is already in dog, where red_button is) | robot: dog | holding: nothing"],
+        [_go("zebra"), _pick("green_cube"), _go("dog"), _place("green_cube", "dog"), PRESS],
+    )
+    + example(
+        "Stack the blue cube onto the red cube in the bird zone.",
+        {"cat": {"cubes": ["blue_cube"], "fixtures": ["red_button"]},
+         "bird": {"cubes": ["red_cube", "green_cube"], "fixtures": []},
+         "apple": {"cubes": [], "fixtures": ["hole"]}},
+        ["0. goal: put blue_cube (in cat) on top of red_cube (in bird)",
+         "1. navigate_to cat (blue_cube is in cat) | robot: cat | holding: nothing",
+         "2. pick blue_cube | robot: cat | holding: blue_cube",
+         "3. navigate_to bird (red_cube is in bird) | robot: bird | holding: blue_cube",
+         "4. stack blue_cube on red_cube | robot: bird | holding: nothing"],
+        [_go("cat"), _pick("blue_cube"), _go("bird"),
+         {"action": "stack_cube", "cube": "blue_cube", "on": "red_cube", "zone": "bird"}],
+    )
+    + example(
+        "Place the cube in the dog zone into the zebra zone, then insert the blue cube into the hole.",
+        {"dog": {"cubes": ["red_cube"], "fixtures": []},
+         "zebra": {"cubes": ["blue_cube"], "fixtures": []},
+         "cat": {"cubes": [], "fixtures": ["hole", "red_button"]}},
+        ["0. goal: move the cube in dog (red_cube) to zebra, then insert blue_cube (in zebra) into the hole (in cat)",
+         "1. navigate_to dog (red_cube is in dog) | robot: dog | holding: nothing",
+         "2. pick red_cube | robot: dog | holding: red_cube",
+         "3. navigate_to zebra (red_cube goes to zebra) | robot: zebra | holding: red_cube",
+         "4. place red_cube | robot: zebra | holding: nothing",
+         "5. pick blue_cube (blue_cube is in zebra too) | robot: zebra | holding: blue_cube",
+         "6. navigate_to cat (the hole is in cat) | robot: cat | holding: blue_cube",
+         "7. insert blue_cube into the hole | robot: cat | holding: nothing"],
+        [_go("dog"), _pick("red_cube"), _go("zebra"), _place("red_cube", "zebra"),
+         _pick("blue_cube"), _go("cat"), {"action": "insert_cube", "cube": "blue_cube", "target": "hole"}],
+    )
+    + example(
+        "Move the green cube to the horse zone.",
+        {"plane": {"cubes": ["green_cube"], "fixtures": ["red_button"]},
+         "cat": {"cubes": [], "fixtures": []},
+         "zebra": {"cubes": ["red_cube"], "fixtures": ["hole"]}},
+        ["0. goal: move green_cube (in plane) to horse; there is no horse zone (zones: plane, cat, zebra)"],
+        [],
+        reason="No zone named horse",
+    )
+)
 
 
 def require(condition, message):
@@ -192,7 +265,62 @@ def build_inventory(world):
         "cubes": cubes,
         "fixtures": fixtures,
         "holding": world.get("robot", {}).get("holding"),
+        "waypoints": names,
     }
+
+
+def readable(message, waypoints):
+    """Check errors name waypoints A/B/C; Qwen only knows the picture names."""
+    return re.sub(r"\b(at|waypoint) ([ABC])\b",
+                  lambda m: f"{'in' if m.group(1) == 'at' else 'zone'} {waypoints.get(m.group(2), m.group(2))}",
+                  message)
+
+
+def add_missing_drives(actions, inventory):
+    """Python adds navigate_to where Qwen acts in a zone the robot has not driven to (agreed Dec 18)."""
+    cube_zone = {cube: info["zone"] for cube, info in inventory["cubes"].items()}
+    fixtures = inventory["fixtures"]
+    current, fixed = None, []
+    for step in actions:
+        action = step["action"]
+        if action == "navigate_to":
+            current = step["target"]
+        else:
+            if action == "pick_cube":
+                needed = cube_zone.get(step["cube"])
+            elif action in ("place_cube", "stack_cube"):
+                needed = step["zone"]
+            elif action == "push_button":
+                needed = fixtures.get("red_button")
+            else:                                     # insert_cube
+                needed = fixtures.get("hole")
+            if needed and needed != current:
+                print(f"planner: added navigate_to {needed} before {action}", flush=True)
+                fixed.append({"action": "navigate_to", "target": needed})
+                current = needed
+            if action == "pick_cube":
+                cube_zone[step["cube"]] = None
+            elif action in ("place_cube", "stack_cube"):
+                cube_zone[step["cube"]] = step["zone"]
+        fixed.append(step)
+    return fixed
+
+
+def prompt_view(inventory):
+    """What Qwen sees: each zone with its cubes and fixtures, and the held cube."""
+    covered = {info["on"]: cube for cube, info in inventory["cubes"].items() if info["on"]}
+    zones = {zone: {"cubes": [], "fixtures": []} for zone in inventory["zones"]}
+    for cube, info in inventory["cubes"].items():
+        label = cube
+        if info["on"]:
+            label += f" (on top of {info['on']})"
+        if cube in covered:
+            label += f" ({covered[cube]} is on top of it)"
+        zones[info["zone"]]["cubes"].append(label)
+    for fixture, zone in inventory["fixtures"].items():
+        if fixture != "chair":                      # every zone has a chair
+            zones[zone]["fixtures"].append(fixture)
+    return {"zones": zones, "holding": inventory["holding"]}
 
 
 def schema_for_inventory(inventory):
@@ -224,30 +352,36 @@ def schema_for_inventory(inventory):
         if "on" in fields:
             fields["on"] = {"enum": cubes}
         if action == "place_cube" and "hole" not in fixtures:
-            fields["target"] = {"enum": ["auto", "chair"]}
+            fields["target"] = {"enum": ["chair"]}
         allowed.append(variant)
 
     schema["properties"]["actions"]["items"]["anyOf"] = allowed
     return schema
 
 
-def query_qwen(instruction, inventory, previous_error=None):
-    content = {"instruction": instruction, "inventory": inventory}
+def query_qwen(instruction, inventory, previous_error=None, previous_reply=None):
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *EXAMPLES, {
+        "role": "user",
+        "content": json.dumps({"instruction": instruction, "inventory": prompt_view(inventory)}),
+    }]
     if previous_error:
-        content["previous_error"] = previous_error
+        if previous_reply is not None:
+            messages.append({"role": "assistant", "content": json.dumps(previous_reply)})
+        messages.append({"role": "user", "content": (
+            f"That plan was rejected: {previous_error} "
+            "Write the complete corrected plan for the same instruction."
+        )})
 
     request = urllib.request.Request(
         OLLAMA_URL,
         data=json.dumps({
             "model": MODEL_NAME,
             "stream": False,
-            "think": False,
+            "think": THINK,
             "format": schema_for_inventory(inventory),
-            "options": {"temperature": 0, "num_predict": 1600},
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": json.dumps(content)},
-            ],
+            "options": {"temperature": 0.5 if previous_error else 0,
+                        "num_predict": 4096 if THINK else 1600, "num_ctx": 8192},
+            "messages": messages,
         }).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
@@ -258,8 +392,8 @@ def query_qwen(instruction, inventory, previous_error=None):
 def validate_reply(reply):
     require(
         isinstance(reply, dict) and "actions" in reply
-        and reply.keys() <= {"actions", "reason"},
-        "Expected an object containing actions and an optional reason",
+        and reply.keys() <= {"steps", "actions", "reason"},
+        "Expected an object containing steps, actions and an optional reason",
     )
     actions = reply["actions"]
     require(isinstance(actions, list) and len(actions) <= MAX_ACTIONS,
@@ -305,12 +439,18 @@ def plan_mission(instruction, world=None, *, validate_route=None):
         inventory = build_inventory(world)
 
         previous_error = None
+        previous_reply = None
         for _ in range(MAX_ATTEMPTS):
+            reply = None
             try:
-                reply = query_qwen(instruction, inventory, previous_error)
+                reply = query_qwen(instruction, inventory, previous_error, previous_reply)
                 actions = validate_reply(reply)
                 if "reason" in reply:
                     return {**result, "status": "cannot_plan", "reason": reply["reason"]}
+                for step in actions:
+                    if step["action"] == "place_cube":
+                        step.setdefault("target", "chair")
+                actions = add_missing_drives(actions, inventory)
 
                 holding = inventory["holding"]
                 for step in actions:
@@ -318,6 +458,9 @@ def plan_mission(instruction, world=None, *, validate_route=None):
                         holding = step["cube"]
                     elif step["action"] in {"place_cube", "stack_cube", "insert_cube"}:
                         holding = None
+                require(holding is None,
+                        f"The plan ends with {holding} still in the gripper. "
+                        "Finish every part of the instruction; the gripper must be empty at the end.")
 
                 candidate = {
                     **result,
@@ -332,7 +475,8 @@ def plan_mission(instruction, world=None, *, validate_route=None):
                     candidate["validated"] = True
                 return candidate
             except (RuntimeError, ValueError, KeyError, TypeError) as error:
-                previous_error = str(error)
+                previous_error = readable(str(error), inventory["waypoints"])
+                previous_reply = reply
 
         raise ValueError(previous_error or "Qwen did not return a valid plan")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -411,7 +555,7 @@ def run_self_tests():
         plan = plan_mission("Take red over to dog and put it down.", world)
 
     assert plan["status"] == "ready", plan
-    assert plan["actions"] is actions
+    assert plan["actions"] == actions
     assert plan["holding"] is None and plan["return_home"]
     print("PASS: Qwen's action list is forwarded unchanged")
 
