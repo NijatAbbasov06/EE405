@@ -20,8 +20,9 @@ WAYPOINT_FILE = (
     / "ros2_ws/src/mission_manager/scan_waypoints.json"
 )
 
-EXPECTED_MAP = "team8_map_v1"
-NAV_TIMEOUT = 90.0
+from mission_config import CFG   # settings: mission_config.yaml
+EXPECTED_MAP = CFG["navigation"]["map_name"]
+NAV_TIMEOUT = CFG["navigation"]["nav_timeout"]
 
 stop_requested = False
 

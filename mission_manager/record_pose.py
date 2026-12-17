@@ -13,7 +13,8 @@ from rclpy.time import Time
 from rclpy.executors import SingleThreadedExecutor
 from tf2_ros import Buffer, TransformListener
 
-MAP_NAME = "team8_map_v1"
+from mission_config import CFG   # settings: mission_config.yaml
+MAP_NAME = CFG["navigation"]["map_name"]
 
 if len(sys.argv) != 2 or sys.argv[1] not in ["home", "A", "B", "C"]:
     print("Usage: python3 record_pose.py home|A|B|C")

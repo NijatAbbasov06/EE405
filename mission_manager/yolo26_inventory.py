@@ -3,9 +3,10 @@
 from pathlib import Path
 from time import monotonic
 
+from mission_config import CFG   # settings: mission_config.yaml
 MODEL_PATH = (
     Path(__file__).resolve().parents[1]
-    / "yolo_detector/checkpoints/ee405_v8s_pose.pt"
+    / "yolo_detector/checkpoints" / CFG["models"]["yolo"]
 )
 CAMERA_TOPIC = "/depth_cam/rgb/image_raw"
 LABELS = {

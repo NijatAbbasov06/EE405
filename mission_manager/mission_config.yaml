@@ -1,0 +1,59 @@
+# Settings for all mission_manager scripts (Team 8). Change a value here, then rerun the script.
+# Test with a second copy:  cp mission_config.yaml test.yaml   (change test.yaml)
+#                           MISSION_CONFIG=test.yaml q pick_cube_new.py green_cube
+# Read by mission_config.py. Values were copied from the code on 2026-12-17 21:19; behaviour unchanged.
+
+models:
+  yolo: "ee405_v8s_pose_v3.pt"  # boxes and classes (YOLOv8 v3, perception benchmark Dec 17)
+  corners: "ee405_y26s_pose.pt"  # cube corners (YOLO26); "" = corners from models.yolo (one model)
+  planner_llm: "qwen3.5:2b"         # Ollama model (qwen_planner.py)
+
+camera:
+  use_extrinsics: true              # camera_extrinsics.json from calibrate_extrinsics.py (Dec 16); false = design mount
+  save_training_images: true        # every arm look saved to ~/ee405_dataset/robot_runs (YOLO retraining)
+
+arena:
+  chair_top: 0.165                  # m, floor to chair top (ruler)
+  hole_box_top: 0.23                # m, chair 16.5 + box 6.5 cm (ruler)
+  button_top: 0.207                 # m, chair 16.5 + button 4.2 cm (ruler)
+  cube_size: 0.03                   # m, cube side (ruler)
+  yolo_face_size: 0.027             # m, square YOLO's 4 corners mark (Dec 17, with ee405_v8s_pose.pt): re-measure after changing models.yolo
+
+detection:
+  box_conf: 0.2                    # YOLO box confidence (arm)
+  corner_conf: 0.5                  # YOLO corner confidence (arm)
+
+pick:
+  tries: 2                          # attempts per pick (1 retry after a missed grasp)
+
+place:
+  drop: 0.01                        # m, cube bottom this far above the surface when the gripper opens
+  clearance: 0.035                  # m, gap kept to other objects' edges
+  hole_distance: 0.1                # m, cube centre this far from the hole when the target is hole_box
+  chair_spot: [0.2, 0.0]            # m, preferred spot on the chair [ahead, left] of the robot base, before the first pick
+
+button:
+  press_depth: 0.015                # m, closed fingertips go this far below the button top
+  max_tilt: 30                      # deg, largest gripper tilt for far buttons
+  hold: 0.5                         # s, held at the bottom of the press
+
+insert:
+  tilts: [20, 25, 30, 35]           # deg, gripper tilts tried, in this order (simulation: hole 20-26 cm away)
+  approach: 0.03                    # m, straight-down part of the path
+  corner_depth: 0.008               # m, cube's lowest corner this far into the hole before letting go
+  push_depth: 0.02                  # m, closed fingertips go this far into a stuck cube's top face
+  pushes: 3                         # pushes at most, while the cube is still partly in the hole
+
+navigation:
+  map_name: "team8_map_v1"          # map the waypoints were recorded on
+  nav_timeout: 90.0                 # s, longest wait for one Nav2 goal (waypoint_nav_test.py, run by navigate_to.py)
+
+planner:
+  ollama_url: "http://127.0.0.1:11434/api/chat"  # qwen_planner.py
+  timeout: 180                      # s, longest wait for the LLM
+  max_actions: 24
+  max_attempts: 2
+  simulation_only: true             # true: the planner only plans, no robot motion
+
+arm:
+  use_reach_correction: true      # reach_correction.json from touch_test.py --save; false = aim where the arm model says

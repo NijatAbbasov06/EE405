@@ -33,9 +33,10 @@ import numpy as np
 import pick_cube_new as pc            # arm code, path planning
 import place_cube_new as pl           # object detection and the arena numbers (BUTTON_TOP)
 
-PRESS_DEPTH = 0.015       # m, closed fingertips go this far below the button top (1.5 cm clicked on the robot)
-MAX_PRESS_TILT = 30       # deg, far buttons: the press may come in tilted at most this much
-HOLD = 0.5                # s, held at the bottom of the press
+from mission_config import CFG   # settings: mission_config.yaml
+PRESS_DEPTH = CFG["button"]["press_depth"]       # m, closed fingertips go this far below the button top (1.5 cm clicked on the robot)
+MAX_PRESS_TILT = CFG["button"]["max_tilt"]       # deg, far buttons: the press may come in tilted at most this much
+HOLD = CFG["button"]["hold"]                # s, held at the bottom of the press
 
 
 def _fail(reason):
@@ -56,6 +57,20 @@ def _push(node, g, times, look_only, depth, hold):
     if seen is None:
         node.move_to(g.Q_OBS)
         return _fail("button not seen in the near and far looks, with the base joint at 0 and +-0.45 rad")
+    if any(seen["button"]["touches"]):               # box cut off by the image edge: its centre is off
+        q_aim = pc._aim_q(g, q_look, seen["button"]["centre"], force=True)
+        if q_aim is None:
+            print("  button cut off by the image edge, and no look pose points the camera closer to it",
+                  flush=True)
+        else:
+            node.move_to(q_aim)
+            seen2 = pl._observe(node, g, None, "button_aimed", "button")
+            if "button" in seen2:
+                q_look, seen = q_aim, seen2
+                cut = "still cut off by the image edge" if any(seen["button"]["touches"]) else "whole button in view"
+                print(f"  aimed look: {cut}", flush=True)
+            else:
+                print("  aimed look: button not seen, keeping the first look", flush=True)
     centre = seen["button"]["centre"]
     print(f"  button top centre at {np.round(100 * centre, 1)} cm (ahead, left, high); "
           f"BUTTON_TOP = {100 * pl.BUTTON_TOP:.1f} cm", flush=True)
@@ -78,6 +93,8 @@ def _push(node, g, times, look_only, depth, hold):
     node.move_to(g.pulse2angle(path[0]))                      # 6 cm above the press point
     for k in range(times):
         pc._follow(node, path)                                # straight down onto the button
+        if hasattr(pc, "_settle"):
+            pc._settle(node, g, path[-1])                     # servos stop about 1 deg short: send the rest again
         time.sleep(hold)
         reached = _fingertip(node, g)                         # where the arm really is, pressing
         pc._follow(node, path[::-1])                          # straight back up

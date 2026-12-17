@@ -46,22 +46,28 @@ from yolo26_inventory import LABELS, MODEL_PATH   # same model file and class na
 ROOT = Path(__file__).resolve().parent
 MANIPULATION_DIR = ROOT.parent / "manipulation_experiment"
 
-CUBE_SIZE = 0.030         # m, side of the cube top face (ruler: 3.0 cm)
+from mission_config import CFG   # settings: mission_config.yaml
+CUBE_SIZE = CFG["arena"]["cube_size"]         # m, side of the cube (ruler: 3.0 cm); its height for placing/stacking
+YOLO_FACE_SIZE = CFG["arena"]["yolo_face_size"]    # m, side of the square YOLO's 4 corners mark (flat top face inside the rounded
+                          # edges): measured Dec 17 from the RGB image at a known camera-to-cube distance
 MIN_FRAMES = 3            # fewest good RGB images for one position estimate
 FRAME_TIMEOUT = 6.0       # s, longest time spent collecting images at one arm pose
 STILL_THERE = 0.03        # m, after lifting: cube within this of its old spot = grasp failed
-YOLO_CONF = 0.25          # box confidence, same as the scan
-CORNER_CONF = 0.5         # corner (keypoint) confidence
+YOLO_CONF = CFG["detection"]["box_conf"]          # box confidence, same as the scan
+CORNER_CONF = CFG["detection"]["corner_conf"]         # corner (keypoint) confidence
 MIN_TOP_Z = 0.08          # m, refuse lower top faces: cube on the floor or a bad measurement
                           # (chair 16.5 cm + cube 3 cm = 19.5 cm; a floor grasp tipped the robot)
 MAX_TOP_Z = 0.30          # m, refuse higher top faces: bad measurement
+CHAIR_TOP = CFG["arena"]["chair_top"]         # m, floor to chair top (ruler). Cubes are only picked from chairs (Dec 17), so the
+                          # top face is at CHAIR_TOP + CUBE_SIZE = 19.5 cm. YOLO's corners give the face's
+                          # centre direction reliably but its distance only within about 1.3 cm (Dec 17 runs)
 PATH_STEP_TIME = 0.2      # s per point of the 13-point path (about 2.6 s down, 2.6 s up)
 
 # mission name -> YOLO class name, e.g. "red_cube" -> "cube_red"
 TO_MODEL_CLASS = {label: model for model, label in LABELS.items() if label.endswith("_cube")}
 
 # Top face corners for solvePnP, clockwise as the model gives them (same as Lab 6 yolo_pose.py).
-_H = CUBE_SIZE / 2
+_H = YOLO_FACE_SIZE / 2
 TOP_FACE = np.array([[-_H, _H, 0.0], [_H, _H, 0.0], [_H, -_H, 0.0], [-_H, -_H, 0.0]], np.float32)
 
 # Where the last cube was grasped, measured from the robot base (for place_cube's "vacated" spot).
@@ -72,7 +78,7 @@ _LAST = {}                # last RGB image and corners used in a measurement (fo
 
 CORNER_CHECK = 0          # set by --corner-check N: compare YOLO's corners with the real edges in N images
 CORNER_DIR = Path.home() / "corner_check"
-REAL_CUBE = 0.030         # m, cube size measured with a ruler (used only by the corner check)
+REAL_CUBE = CFG["arena"]["cube_size"]         # m, cube size measured with a ruler (used only by the corner check)
 _HR = REAL_CUBE / 2
 REAL_FACE = np.array([[-_HR, _HR, 0.0], [_HR, _HR, 0.0], [_HR, -_HR, 0.0], [-_HR, -_HR, 0.0]], np.float32)
 
@@ -100,11 +106,118 @@ AIM_ANGLE = 15.0          # deg, object found in a far or side look and seen mor
 NOT_HERE_IMAGES = 10      # RGB images without any box of the object's class: not in this view
 
 # Every look saves one RGB image (plus YOLO's guesses as labels) for retraining YOLO.
-SAVE_DATASET = True
+SAVE_DATASET = CFG["camera"]["save_training_images"]
 DATASET_DIR = Path.home() / "ee405_dataset" / "robot_runs"
 RUN = {"action": "test", "target": ""}   # set by each action file, used in the image names
 
 _model = None
+
+# Two YOLO models (perception benchmark, Dec 17: 85 robot images neither model was trained on). YOLOv8 v3
+# (models.yolo) gives the boxes and classes, YOLO26 (models.corners) the cube corners: cube position 0.31 cm
+# typical, 1.31 cm worst. models.corners "" = one model, as before.
+CORNERS_FILE = CFG["models"].get("corners") or ""
+CORNERS_CONF = 0.05       # YOLO26 box confidence for the corner match (perception handoff, Dec 17)
+CORNERS_IOU = 0.5         # a YOLO26 box must overlap the YOLOv8 cube box at least this much (IoU)
+CUBE_CLASSES = ("cube_red", "cube_green", "cube_blue")   # hole, button, chair: YOLOv8 only
+
+
+def _iou(a, b):
+    """Overlap (IoU) of box a (4,) with each of boxes b (M, 4), all x0 y0 x1 y1."""
+    w = np.clip(np.minimum(a[2], b[:, 2]) - np.maximum(a[0], b[:, 0]), 0, None)
+    h = np.clip(np.minimum(a[3], b[:, 3]) - np.maximum(a[1], b[:, 1]), 0, None)
+    inter = w * h
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1])
+    return inter / (area_a + area_b - inter + 1e-9)
+
+
+class _TwoModels:
+    """Same predict() as one YOLO model. Each cube box keeps YOLOv8's box, class and confidence, with the
+    4 corners of the YOLO26 box that overlaps it at least CORNERS_IOU (any class, highest confidence);
+    no such box: YOLOv8's own corners."""
+
+    def __init__(self, detect, corners):
+        self.detect, self.corners = detect, corners
+
+    def predict(self, image, **kw):
+        results = self.detect.predict(image, **kw)
+        r = results[0]
+        if r.boxes is None or len(r.boxes) == 0 or r.keypoints is None:
+            return results
+        c = self.corners.predict(image, **dict(kw, conf=CORNERS_CONF))[0]
+        if c.boxes is None or len(c.boxes) == 0 or c.keypoints is None:
+            return results
+        kd = r.keypoints.data.cpu().numpy().copy()
+        ckd = c.keypoints.data.cpu().numpy()
+        if kd.shape[1:] != ckd.shape[1:]:
+            return results                            # different corner layout: keep YOLOv8's
+        boxes = r.boxes.xyxy.cpu().numpy()
+        classes = r.boxes.cls.cpu().numpy().astype(int)
+        cboxes = c.boxes.xyxy.cpu().numpy()
+        cconf = c.boxes.conf.cpu().numpy()
+        changed = False
+        for i in range(len(boxes)):
+            if r.names[int(classes[i])] not in CUBE_CLASSES:
+                continue
+            ok = np.flatnonzero(_iou(boxes[i], cboxes) >= CORNERS_IOU)
+            if len(ok):
+                kd[i] = ckd[ok[np.argmax(cconf[ok])]]
+                changed = True
+        if changed:
+            import torch
+            r.update(keypoints=torch.from_numpy(kd))
+        return results
+
+
+# Arm reach correction. Touch test, Dec 17: the arm lands short at long reach (0.8 cm 22 cm out, 2.1 cm 27 cm
+# out from the turning joint) while the servos read the sent angles and the camera agrees with a ruler.
+# touch_test.py --save measures it at several spots; every planned arm move (_plan, insertion) aims farther.
+REACH_FILE = Path(__file__).with_name("reach_correction.json")
+USE_REACH = CFG.get("arm", {}).get("use_reach_correction", True)   # False: aim where the arm model says
+_reach = {}
+
+
+def _reach_points():
+    """(real reaches, commanded reaches) in m from REACH_FILE, sorted, or None."""
+    if "pts" not in _reach:
+        _reach["pts"] = None
+        if REACH_FILE.exists():
+            import json
+            data = json.loads(REACH_FILE.read_text())
+            pts = sorted((s["real_cm"] / 100.0, s["commanded_cm"] / 100.0) for s in data.get("spots", []))
+            real = np.array([p[0] for p in pts])
+            cmd = np.array([p[1] for p in pts])
+            if len(pts) >= 2 and np.all(np.diff(real) > 0) and np.all(np.diff(cmd) > 0):
+                _reach["pts"] = (real, cmd)
+                print(f"  arm reach: measured on {data.get('date', '?')} ({REACH_FILE.name}, {len(pts)} spots)",
+                      flush=True)
+            else:
+                print(f"  arm reach: {REACH_FILE.name} not usable (needs 2+ spots, reaches increasing): "
+                      f"no correction", flush=True)
+    return _reach["pts"]
+
+
+def _aim_point(grasping, p):
+    """Where to send the fingertips so they really land at p. Returns (aim point, real reach, commanded reach),
+    reaches in m from the arm's turning joint. Between measured spots: straight lines between them; nearer than
+    the first or farther than the last: that spot's shortfall."""
+    p = np.asarray(p, float)
+    v = np.array([p[0] - grasping.J1_X, p[1]])
+    r = float(np.hypot(v[0], v[1]))
+    pts = _reach_points() if USE_REACH else None
+    if pts is None or r < 1e-6:
+        return p, r, r
+    real, cmd = pts
+    if r <= real[0]:
+        rc = r + cmd[0] - real[0]
+    elif r >= real[-1]:
+        rc = r + cmd[-1] - real[-1]
+    else:
+        rc = float(np.interp(r, real, cmd))
+    aim = p.copy()
+    aim[0] = grasping.J1_X + v[0] / r * rc
+    aim[1] = v[1] / r * rc
+    return aim, r, rc
 
 
 def _look_q(name, j1=0.0):
@@ -116,13 +229,13 @@ def _is_q_obs(grasping, q):
     return np.allclose(q, grasping.Q_OBS, atol=1e-3)
 
 
-def _aim_q(grasping, q_look, p):
+def _aim_q(grasping, q_look, p, force=False):
     """Look pose pointing the camera at point p (robot base frame), or None if the view from
-    q_look is already within AIM_ANGLE of the camera's centre line."""
+    q_look is already within AIM_ANGLE of the camera's centre line (force=True: aim anyway)."""
     T = _fk(grasping, q_look, "cam")
     v = np.asarray(p, float) - T[:3, 3]
     off = np.degrees(np.arccos(np.clip(np.dot(v, T[:3, 2]) / np.linalg.norm(v), -1, 1)))
-    if off <= AIM_ANGLE:
+    if off <= AIM_ANGLE and not force:
         return None
     r = np.hypot(p[0] - grasping.J1_X, p[1])
     best = None
@@ -205,11 +318,16 @@ def _load():
     if _model is None:
         from ultralytics import YOLO
         _model = YOLO(str(MODEL_PATH))
+        if CORNERS_FILE:                              # second model for the cube corners (_TwoModels)
+            corners_path = MODEL_PATH.parent / CORNERS_FILE
+            _model = _TwoModels(_model, YOLO(str(corners_path)))
+            print(f"  YOLO: {MODEL_PATH.name} for boxes and classes, {corners_path.name} for cube corners",
+                  flush=True)
     return grasping
 
 
 EXTRINSICS_FILE = Path(__file__).with_name("camera_extrinsics.json")   # from calibrate_extrinsics.py
-USE_EXTRINSICS = True     # False: use the robot model's design camera mount even if the file exists
+USE_EXTRINSICS = CFG["camera"]["use_extrinsics"]     # False: use the robot model's design camera mount even if the file exists
 _extrinsics_said = [False]
 
 
@@ -306,11 +424,18 @@ def _measure(node, grasping, model_class, tag="look"):
     if len(poses) < MIN_FRAMES:
         return None
     p_top = np.median(np.array([T[:3, 3] for T in poses]), axis=0)
+    measured_top = float(p_top[2])
+    measured_point = p_top.copy()                     # before the chair snap: for the after-lift check
+    lens = T_cam[:3, 3]                               # cube on a chair: slide the point along the camera ray
+    if p_top[2] < lens[2] - 0.02:                     # (lens -> measured centre) to the chair cube's top height
+        p_top = lens + (CHAIR_TOP + CUBE_SIZE - lens[2]) / (p_top[2] - lens[2]) * (p_top - lens)
     yaws = np.array([np.arctan2(T[1, 0], T[0, 0]) for T in poses])
     yaw = np.angle(np.mean(np.exp(4j * yaws))) / 4.0  # average modulo 90 deg (square top face)
     info = {"cam_height": float(T_cam[2, 3]),                       # camera lens height from FK
             "cam_tilt": float(np.degrees(np.arccos(np.clip(-T_cam[2, 2], -1, 1)))),  # 0 = straight down
-            "side_px": float(np.median(sides))}                     # top-face side in RGB pixels
+            "side_px": float(np.median(sides)),                     # top-face side in RGB pixels
+            "measured_top": measured_top,                            # top-face height from YOLO + solvePnP
+            "measured_point": measured_point}                        # top-face centre, not moved to the chair
     return p_top, yaw, float(np.median(ranges)), len(poses), info
 
 
@@ -321,7 +446,8 @@ def _report(label, est):
           f"{100 * cam_range:.1f} cm; yaw {np.degrees(yaw):+.0f} deg; {n} RGB images", flush=True)
     print(f"  {label} check: camera lens {100 * info['cam_height']:.1f} cm above the floor (FK), "
           f"tilted {info['cam_tilt']:.1f} deg from straight down; top-face side in the RGB image "
-          f"{info['side_px']:.1f} px", flush=True)
+          f"{info['side_px']:.1f} px; YOLO + solvePnP measured the top face {100 * info['measured_top']:.1f} cm high, "
+          f"moved along the camera ray to the chair cube's {100 * (CHAIR_TOP + CUBE_SIZE):.1f} cm", flush=True)
 
 
 def _save_debug_image(path):
@@ -532,9 +658,13 @@ def _plan(node, grasping, p_top, yaw, max_tilt=STEEP_TILTS[-1], holding=False):
     or None if the arm can't do it."""
     t0 = time.time()
     try:
-        plan = _plan_path(node, grasping, p_top, yaw)
+        aim, r, rc = _aim_point(grasping, p_top)       # farther at long reach: the arm lands short
+        plan = _plan_path(node, grasping, aim, yaw)
         if plan is None:
-            plan = _plan_steep(node, grasping, p_top, yaw, max_tilt, holding)
+            plan = _plan_steep(node, grasping, aim, yaw, max_tilt, holding)
+        if plan is not None and rc != r:
+            print(f"  reach correction: target {100 * r:.1f} cm from the turning joint, arm sent to "
+                  f"{100 * rc:.1f} cm ({REACH_FILE.name})", flush=True)
         return plan
     finally:
         TIMES["planning"] = TIMES.get("planning", 0.0) + time.time() - t0
@@ -661,6 +791,47 @@ def _follow(node, path):
     time.sleep(0.4)
 
 
+def _settle(node, grasping, pulses, tries=2):
+    """The servos stop about 1 deg short of where they are sent (read back at the grasp point, Dec 17).
+    Read them and send each joint's remaining error again, so the joints end where the path wanted them."""
+    target = grasping.pulse2angle(pulses)
+    sent = target.copy()
+    for _ in range(tries):
+        error = target - np.asarray(node.get_joint_positions(), float)
+        if np.max(np.abs(np.degrees(error))) < 0.3:
+            break
+        sent = sent + np.clip(error, -np.radians(3), np.radians(3))
+        node.set_joint_positions(sent, 0.4)
+        time.sleep(0.7)
+
+
+def _settle(node, grasping, pulses, tries=2):
+    """The servos stop about 1 deg short of where they are sent (read back at the grasp point, Dec 17).
+    Read them and send each joint's remaining error again, so the joints end where the path wanted them."""
+    target = grasping.pulse2angle(pulses)
+    sent = target.copy()
+    for _ in range(tries):
+        error = target - np.asarray(node.get_joint_positions(), float)
+        if np.max(np.abs(np.degrees(error))) < 0.3:
+            break
+        sent = sent + np.clip(error, -np.radians(3), np.radians(3))
+        node.set_joint_positions(sent, 0.4)
+        time.sleep(0.7)
+
+
+def _report_reach(node, grasping, pulses, p_grasp):
+    """Diagnostics at the grasp point: where the servos say the fingertips are, against where they were sent."""
+    q_sent = grasping.pulse2angle(pulses)
+    q_read = np.asarray(node.get_joint_positions(), float)
+    d = _fk(grasping, q_read, "tcp")[:3, 3] - _fk(grasping, q_sent, "tcp")[:3, 3]
+    ahead = np.array([p_grasp[0] - grasping.J1_X, p_grasp[1], 0.0])
+    ahead /= np.linalg.norm(ahead)
+    left = np.array([-ahead[1], ahead[0], 0.0])
+    print(f"  at the grasp point: servos read the fingertips {100 * d @ ahead:+.1f} cm farther from the robot, "
+          f"{100 * d @ left:+.1f} cm left, {100 * d[2]:+.1f} cm higher than sent; joints 1-5 read minus sent "
+          f"{np.round(np.degrees(q_read - q_sent), 1)} deg", flush=True)
+
+
 def _pick(node, grasping, cube, model_class, look_only):
     print(f"PICK {cube}: opening gripper, arm to the look pose", flush=True)
     node.gripper_open(1.0)
@@ -687,9 +858,9 @@ def _pick(node, grasping, cube, model_class, look_only):
         return True                                   # check only: the arm stays in the look pose
     p_top, yaw = est[0], est[1]
 
-    if not MIN_TOP_Z <= p_top[2] <= MAX_TOP_Z:
+    if not MIN_TOP_Z <= est[4]["measured_top"] <= MAX_TOP_Z:
         node.move_to(grasping.Q_OBS)
-        return _fail(cube, f"top face measured {100 * p_top[2]:.1f} cm high, outside "
+        return _fail(cube, f"top face measured {100 * est[4]['measured_top']:.1f} cm high, outside "
                            f"{100 * MIN_TOP_Z:.0f}-{100 * MAX_TOP_Z:.0f} cm: not grasping")
 
     plan = _plan(node, grasping, p_top, yaw)
@@ -709,24 +880,48 @@ def _pick(node, grasping, cube, model_class, look_only):
           flush=True)
     node.move_to(grasping.pulse2angle(path[0]))       # top of the path, 6 cm above the grasp point
     _follow(node, path)                               # straight down to the grasp point
+    _settle(node, grasping, path[-1])
+    _settle(node, grasping, path[-1])
+    _report_reach(node, grasping, path[-1], p_grasp)
     node.gripper_close(1.5)
     time.sleep(1.7)
     _follow(node, path[::-1])                         # straight back up
 
     node.move_to(q_look)                              # check that the cube left its spot
     after = _measure(node, grasping, model_class, "check")
-    if after is not None and np.linalg.norm(after[0] - p_top) < STILL_THERE:
+    # compare the points as measured (no chair snap): a cube held in the gripper reads 4-6 cm higher than on the
+    # chair, but the snap would move it back down near its old spot and call a good grasp a miss (Dec 17)
+    if after is not None and np.linalg.norm(after[4]["measured_point"] - est[4]["measured_point"]) < STILL_THERE:
         _report("still there", after)
         node.gripper_open(1.0)
         time.sleep(1.2)
         node.move_to(grasping.Q_OBS)
-        return _fail(cube, "the cube is still at its spot after lifting")
+        print(f"  missed: {cube} is still at its spot after lifting (gripper open, arm back in the look pose)",
+              flush=True)
+        return RETRY
     if not _is_q_obs(grasping, q_look):
         node.move_to(grasping.Q_OBS)                  # back to the look pose, straight ahead
     LAST_PICK.clear()
-    LAST_PICK.update(cube=cube, grasp_point=p_grasp.tolist(), yaw=float(yaw))
+    T_grasp = _fk(grasping, grasping.pulse2angle(path[-1]), "tcp")   # gripper when the fingers closed
+    LAST_PICK.update(cube=cube, grasp_point=[float(p_top[0]), float(p_top[1]), float(p_grasp[2])], yaw=float(yaw),
+                     grasp_tilt=float(np.degrees(np.arccos(np.clip(-T_grasp[2, 2], -1, 1)))))
     print(f"PICK SUCCESSFUL {cube}", flush=True)
     return True
+
+
+TRIES = CFG["pick"]["tries"]                 # attempts per pick: 1 retry after a missed grasp (Dec 17)
+RETRY = "retry"           # _pick's answer when the grasp missed: worth trying again
+
+
+def _pick_tries(node, grasping, cube, model_class, look_only):
+    """_pick, once more after a missed grasp. Not repeated when the search found nothing or there is no path."""
+    for attempt in range(1, TRIES + 1):
+        result = _pick(node, grasping, cube, model_class, look_only)
+        if result != RETRY:
+            return bool(result)
+        if attempt < TRIES:
+            print(f"  RETRY {attempt}/{TRIES - 1}: looking again from the look pose", flush=True)
+    return _fail(cube, f"the cube is still at its spot after lifting, {TRIES} tries")
 
 
 def _print_times(t0):
@@ -750,7 +945,7 @@ def pick_cube(step, look_only=False):
         grasping = _load()
         TIMES["start-up"] = time.time() - t0
         node = grasping.GraspingNode("pick_cube")
-        return _pick(node, grasping, cube, model_class, look_only)
+        return _pick_tries(node, grasping, cube, model_class, look_only)
     except Exception as error:                        # any failure -> False, the executor decides
         return _fail(cube, f"{type(error).__name__}: {error}")
     finally:

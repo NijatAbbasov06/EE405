@@ -70,13 +70,11 @@ def verified_cube_action(world, step, waypoint, path=None):
         if any(isinstance(record, dict) and record.get("on") == cube for record in cubes):
             raise RuntimeError(f"Clear the cube stacked on {cube} first.")
 
-        level = cube_level(cubes, cube)
         record = matches[0]
+        if isinstance(record, dict) and not record.get("accessible", True):
+            raise RuntimeError(f"No verified grasp for {cube}.")
+        level = cube_level(cubes, cube)
         cubes.remove(record)
-        if isinstance(record, dict) and record.get("spot"):
-            free_spots = data.setdefault("free_spots", [])
-            if record["spot"] not in free_spots:
-                free_spots.append(record["spot"])
         robot["holding"] = cube
 
     elif action in ("place_cube", "stack_cube"):
@@ -92,15 +90,6 @@ def verified_cube_action(world, step, waypoint, path=None):
                 raise RuntimeError(f"Another cube already covers {bottom}.")
             level = cube_level(cubes, bottom)
             record["on"] = bottom
-        else:
-            spot = step["spot"]
-            free_spots = data.setdefault("free_spots", [])
-            if spot in free_spots:
-                free_spots.remove(spot)
-            elif not spot.startswith("vacated:"):
-                raise RuntimeError(f"{waypoint}/{spot} is not a verified free spot.")
-            if not spot.startswith("vacated:"):
-                record["spot"] = spot
 
         cubes.append(record)
         robot["holding"] = None

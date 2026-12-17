@@ -5,6 +5,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 import uuid
 from yolo26_inventory import assign_observed_cubes
 from pathlib import Path
@@ -18,30 +19,38 @@ ZONE_MAP = ROOT / "zone_map.json"
 PICTURES = {"apple", "bird", "bicycle", "cat", "cow", "dog", "horse", "plane", "zebra"}
 
 
-def scan_picture(waypoint):
+def scan_picture(waypoint, used_pictures=()):
     result_path = Path.home() / f"zone_{waypoint}_result.json"
-    previous_stamp = result_path.stat().st_mtime_ns if result_path.exists() else None
+    command = [
+        sys.executable, "-u", str(ROOT / "identify_zone.py"),
+        "--waypoint", waypoint, "--frames", "12", "--result-only",
+    ]
 
-    subprocess.run(
-        [
-            sys.executable, "-u", str(ROOT / "identify_zone.py"),
-            "--waypoint", waypoint, "--frames", "12",
-        ],
-        check=True,
-    )
+    while True:
+        try:
+            previous_stamp = (
+                result_path.stat().st_mtime_ns if result_path.exists() else None
+            )
+            subprocess.run(command, check=True, timeout=90)
+            if result_path.stat().st_mtime_ns == previous_stamp:
+                raise RuntimeError("SIFT did not write a fresh result")
 
-    if not result_path.is_file() or result_path.stat().st_mtime_ns == previous_stamp:
-        raise RuntimeError(f"SIFT did not write a new result for {waypoint}.")
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            label = result.get("label")
+            if (
+                result.get("waypoint") != waypoint
+                or result.get("status") != "recognized"
+                or label not in PICTURES
+            ):
+                raise RuntimeError(f"No unique picture winner: {result.get('votes', {})}")
+            if label in used_pictures:
+                raise RuntimeError(f"{label!r} was already assigned to another zone")
 
-    result = json.loads(result_path.read_text(encoding="utf-8"))
-    if (
-        result.get("waypoint") != waypoint
-        or result.get("status") != "recognized"
-        or result.get("label") not in PICTURES
-        or result.get("vote_agreement", 0) < 0.65
-    ):
-        raise RuntimeError(f"SIFT could not confirm the picture at {waypoint}.")
-    return result
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"SIFT at {waypoint}: {error}. Retrying here.", flush=True)
+            time.sleep(1.0)
+        else:
+            return result
 
 
 def scan_all_zones():
@@ -69,10 +78,8 @@ def scan_all_zones():
             print(f"Scanning waypoint {waypoint}", flush=True)
             navigate_to(waypoint, go=True)
 
-            picture = scan_picture(waypoint)
+            picture = scan_picture(waypoint, pictures)
             label = picture["label"]
-            if label in pictures:
-                raise RuntimeError(f"SIFT reported {label!r} at more than one waypoint.")
             pictures.add(label)
 
             detections = observe_waypoint()

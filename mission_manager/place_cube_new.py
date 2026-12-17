@@ -43,16 +43,17 @@ import numpy as np
 import pick_cube_new as pc            # same YOLO model, camera numbers, path planning and arm code
 
 # ---- arena numbers: change here --------------------------------------------------------------
-CHAIR_TOP = 0.165         # m, floor to chair top (all chairs the same, ruler)
-HOLE_BOX_TOP = 0.065      # m, floor to the top of the box with the hole (ruler)
-HOLE_DISTANCE = 0.10      # m, cube centre this far from the hole centre when target is hole_box
-BUTTON_TOP = 0.207        # m, floor to the top of the red button: chair 16.5 + button 4.2 cm (ruler)
+from mission_config import CFG   # settings: mission_config.yaml
+CHAIR_TOP = CFG["arena"]["chair_top"]         # m, floor to chair top (all chairs the same, ruler)
+HOLE_BOX_TOP = CFG["arena"]["hole_box_top"]       # m, floor to the top of the hole box: chair 16.5 + box 6.5 cm (ruler)
+HOLE_DISTANCE = CFG["place"]["hole_distance"]      # m, cube centre this far from the hole centre when target is hole_box
+BUTTON_TOP = CFG["arena"]["button_top"]        # m, floor to the top of the red button: chair 16.5 + button 4.2 cm (ruler)
                           #   (used by push_red_button_new.py: how far down the arm goes depends on it)
-DROP = 0.010              # m, cube bottom this far above the surface when the gripper opens
-CLEARANCE = 0.035         # m, gap kept between the placed cube's edge and other objects' edges
+DROP = CFG["place"]["drop"]              # m, cube bottom this far above the surface when the gripper opens
+CLEARANCE = CFG["place"]["clearance"]         # m, gap kept between the placed cube's edge and other objects' edges
 CHECK_XY = 0.03           # m, after release: cube must be this close to the chosen spot ...
 CHECK_Z = 0.015           # m, ... and its top face this close to the expected height
-CHAIR_SPOT_GOAL = (0.20, 0.0)   # m, preferred spot on the chair (ahead, left) from the robot base,
+CHAIR_SPOT_GOAL = tuple(CFG["place"]["chair_spot"])   # m, preferred spot on the chair (ahead, left) from the robot base,
                                 # used only before the first pick; after that, the spot the last
                                 # cube was picked from (a place where a cube stood on a chair)
 # -----------------------------------------------------------------------------------------------
@@ -108,7 +109,8 @@ def _project(T_cam, K, dist, p):
 
 def _observe(node, g, held, tag="look", want=None):
     """Arm must stand still. Returns a dict: class -> what was seen (medians over the RGB images).
-    Cubes: {"top": (3,), "yaw": rad}. Hole / button: {"centre": (3,), "radius": m}.
+    Cubes: {"top": (3,), "yaw": rad}. Hole / button: {"centre": (3,), "radius": m, "box": (4,),
+    "touches": [left, top, right, bottom] image border}.
     Chair: {"box": (4,), "touches": [left, top, right, bottom] image border}.
     want (a YOLO class): stop early if it is in none of the first pc.NOT_HERE_IMAGES images."""
     import cv2
@@ -170,7 +172,7 @@ def _observe(node, g, held, tag="look", want=None):
                 c = _pixel_to_plane(T_cam, K, dist, ((x0 + x1) / 2, (y0 + y1) / 2), z)
                 if c is not None:
                     rad = 0.5 * max(x1 - x0, y1 - y0) * np.linalg.norm(c - T_cam[:3, 3]) / K[0, 0]
-                    seen.setdefault(name, []).append((c, rad))
+                    seen.setdefault(name, []).append((c, rad, np.array([x0, y0, x1, y1])))
         if frame_chair[1] is not None:
             seen.setdefault("chair", []).append(frame_chair[1])
 
@@ -187,8 +189,11 @@ def _observe(node, g, held, tag="look", want=None):
             W, H = out["_wh"]
             out[name] = {"box": box, "touches": [box[0] < 4, box[1] < 4, box[2] > W - 5, box[3] > H - 5]}
         else:
-            out[name] = {"centre": np.median(np.array([c for c, _ in items]), axis=0),
-                         "radius": float(np.median([r for _, r in items]))}
+            box = np.median(np.array([b for _, _, b in items]), axis=0)
+            W, H = out["_wh"]
+            out[name] = {"centre": np.median(np.array([c for c, _, _ in items]), axis=0),
+                         "radius": float(np.median([r for _, r, _ in items])),
+                         "box": box, "touches": [box[0] < 4, box[1] < 4, box[2] > W - 5, box[3] > H - 5]}
     return out
 
 
@@ -337,29 +342,44 @@ def _place(node, g, target, held, look_only):
 
     node.move_to(g.pulse2angle(path[0]))              # top of the path
     pc._follow(node, path)                            # straight down
+    if hasattr(pc, "_settle"):
+        pc._settle(node, g, path[-1])                 # servos stop about 1 deg short: send the rest again
+    if hasattr(pc, "_report_reach"):
+        pc._report_reach(node, g, path[-1], p_release)
     node.gripper_open(1.0)
     time.sleep(1.2)
     pc._follow(node, path[::-1])                      # straight back up
     node.move_to(q_look)
 
-    after = _observe(node, g, None, "check")          # check: is the cube there now?
-    expected_top = surface + pc.CUBE_SIZE
-    names = [pc.TO_MODEL_CLASS[held]] if held else [n for n in after if n.startswith("cube_")]
-    for name in names:
-        v = after.get(name)
-        if v is None:
-            continue
-        dxy, dz = np.linalg.norm(v["top"][:2] - spot[:2]), abs(v["top"][2] - expected_top)
-        if dxy <= CHECK_XY and dz <= CHECK_Z:
-            if not pc._is_q_obs(g, q_look):
-                node.move_to(g.Q_OBS)
-            print(f"PLACE SUCCESSFUL: {name} at {np.round(100 * v['top'], 1)} cm", flush=True)
-            return True
-        print(f"  {name} seen {100 * dxy:.1f} cm from the spot, top face {100 * (v['top'][2] - expected_top):+.1f} cm "
-              "from the expected height", flush=True)
+    after = _observe(node, g, None, "check")          # check: where is the cube now?
     if not pc._is_q_obs(g, q_look):
         node.move_to(g.Q_OBS)
-    return _fail("the cube is not seen at the chosen spot after letting go")
+    if held:                                          # the cube we let go of, wherever it is
+        names = [pc.TO_MODEL_CLASS[held]]
+    else:                                             # unknown colour: a cube near the spot
+        names = [n for n in after if n.startswith("cube_")
+                 and np.linalg.norm(after[n]["top"][:2] - spot[:2]) <= CHECK_XY]
+    seen = [(n, after[n]["top"]) for n in names if n in after]
+    if not seen:
+        return _fail("the cube is not seen after letting go (fell off?)")
+    name, top = seen[0]
+    on_chair = CHAIR_TOP + pc.CUBE_SIZE               # top face of a cube standing on the chair
+    if target in pc.TO_MODEL_CLASS:                   # stacking: on top of the lower cube, or fell onto the chair?
+        middle = (surface + pc.CUBE_SIZE + on_chair) / 2
+        if top[2] > middle:
+            print(f"PLACE SUCCESSFUL: {name} on top of {target}, top face {100 * top[2]:.1f} cm high "
+                  f"(on top: {100 * (surface + pc.CUBE_SIZE):.1f} cm, fallen onto the chair: {100 * on_chair:.1f} cm)",
+                  flush=True)
+            return True
+        if top[2] > CHAIR_TOP and held:
+            print(f"  fell: {name} top face {100 * top[2]:.1f} cm high, on the chair, not on {target}", flush=True)
+            return pc.RETRY
+        return _fail(f"{name} is not on {target}: top face {100 * top[2]:.1f} cm high")
+    if top[2] > surface + pc.CUBE_SIZE / 2:           # chair / hole box: anywhere on that surface counts
+        print(f"PLACE SUCCESSFUL: {name} on the {target}, top face {100 * top[2]:.1f} cm high, "
+              f"{100 * np.linalg.norm(top[:2] - spot[:2]):.1f} cm from the chosen spot", flush=True)
+        return True
+    return _fail(f"{name} is not on the {target}: top face {100 * top[2]:.1f} cm high (fell off?)")
 
 
 def place_cube(step=None, look_only=False):
@@ -374,7 +394,16 @@ def place_cube(step=None, look_only=False):
         g = pc._load()
         pc.TIMES["start-up"] = time.time() - t0
         node = g.GraspingNode("place_cube")
-        return _place(node, g, target, held, look_only)
+        result = _place(node, g, target, held, look_only)
+        if result == pc.RETRY:                        # stacking only: the cube fell onto the chair
+            print(f"  RETRY 1/1: picking {held} up from the chair again, then stacking again", flush=True)
+            picked = pc._pick(node, g, held, pc.TO_MODEL_CLASS[held], False)
+            if picked is not True:
+                return _fail(f"retry: could not pick {held} up again")
+            result = _place(node, g, target, held, look_only)
+            if result == pc.RETRY:
+                return _fail(f"{held} fell onto the chair again, 2 tries")
+        return bool(result)
     except Exception as error:
         return _fail(f"{type(error).__name__}: {error}")
     finally:

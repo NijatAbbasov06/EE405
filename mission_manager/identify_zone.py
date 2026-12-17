@@ -17,6 +17,7 @@ from cv_bridge import CvBridge
 
 ROOT = Path.home() / "ros2_ws/src/mission_manager"
 REF_DIR = ROOT / "zone_refs"
+PICTURES = {"apple", "bicycle", "bird", "cat", "cow", "dog", "horse", "plane", "zebra"}
 
 
 class Camera(Node):
@@ -48,6 +49,8 @@ class ZoneRecognizer:
 
         for path in sorted(REF_DIR.glob("*")):
             if path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+                continue
+            if path.stem.lower() not in PICTURES:
                 continue
 
             img = cv2.imread(str(path))
@@ -188,6 +191,7 @@ def main():
         default="A"
     )
     parser.add_argument("--frames", type=int, default=12)
+    parser.add_argument("--result-only", action="store_true")
     args = parser.parse_args()
 
     recognizer = ZoneRecognizer()
@@ -268,19 +272,13 @@ def main():
             )
 
         counts = Counter(votes)
-        best_label, best_count = (
-            counts.most_common(1)[0]
-            if counts else (None, 0)
-        )
+        leaders = counts.most_common(2)
+        best_label, best_count = leaders[0] if leaders else (None, 0)
 
-        agreement = best_count / len(observations)
-
-        recognized = (
-            best_label is not None
-            and best_count >= max(
-                3, int(np.ceil(0.65 * args.frames))
-            )
-            and agreement >= 0.65
+        # Unknown frames abstain. Retry if two picture labels tie.
+        agreement = best_count / len(votes) if votes else 0.0
+        recognized = bool(leaders) and (
+            len(leaders) == 1 or best_count > leaders[1][1]
         )
 
         result = {
@@ -301,7 +299,7 @@ def main():
                 latest_debug
             )
 
-        if recognized:
+        if recognized and not args.result_only:
             map_path = ROOT / "zone_map.json"
 
             zone_map = (
