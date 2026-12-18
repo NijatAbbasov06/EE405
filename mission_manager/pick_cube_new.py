@@ -317,7 +317,8 @@ def _load():
     _apply_extrinsics()
     if _model is None:
         from ultralytics import YOLO
-        _model = YOLO(str(MODEL_PATH))
+        import yolo26_inventory
+        _model = yolo26_inventory.load_model()      # same file as the scan's YOLO: one shared copy
         if CORNERS_FILE:                              # second model for the cube corners (_TwoModels)
             corners_path = MODEL_PATH.parent / CORNERS_FILE
             _model = _TwoModels(_model, YOLO(str(corners_path)))

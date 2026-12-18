@@ -1,0 +1,173 @@
+{
+  "scan_id": "a62a647438aa44c3b0ba79cd2675c25f",
+  "scan_status": "complete",
+  "zones": {
+    "A": {
+      "picture": "plane",
+      "label": "plane",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "red_cube",
+          "class_id": 4,
+          "model_class": "cube_red",
+          "bbox": [
+            372.5,
+            275.7,
+            435.3,
+            357.1
+          ],
+          "confidence": 0.903
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            129.8,
+            201.9,
+            638.4,
+            360.0
+          ],
+          "confidence": 0.918
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797544537,
+          "nanosec": 331201024
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797544537,
+          "nanosec": 331201024
+        }
+      }
+    },
+    "B": {
+      "picture": "dog",
+      "label": "dog",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            112.8,
+            150.3,
+            441.8,
+            359.3
+          ],
+          "confidence": 0.764
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797544604,
+          "nanosec": 243081984
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797544604,
+          "nanosec": 243081984
+        }
+      }
+    },
+    "C": {
+      "picture": "cow",
+      "label": "cow",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "blue_cube",
+        {
+          "id": "red_cube",
+          "on": "blue_cube"
+        }
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "blue_cube",
+          "class_id": 2,
+          "model_class": "cube_blue",
+          "bbox": [
+            166.6,
+            280.0,
+            238.9,
+            359.4
+          ],
+          "confidence": 0.971
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            33.0,
+            220.2,
+            568.1,
+            360.0
+          ],
+          "confidence": 0.888
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797544639,
+          "nanosec": 924494080
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797544639,
+          "nanosec": 924494080
+        }
+      }
+    }
+  },
+  "objects": {
+    "chair": {
+      "waypoint": "A",
+      "source": "yolo",
+      "confidence": 0.918,
+      "bbox": [
+        129.8,
+        201.9,
+        638.4,
+        360.0
+      ],
+      "class_id": 1,
+      "model_class": "chair"
+    }
+  },
+  "robot": {
+    "holding": null
+  }
+}

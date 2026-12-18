@@ -1,0 +1,182 @@
+{
+  "scan_id": "4ada9773cf6c4933b52ada104ef7217e",
+  "scan_status": "complete",
+  "zones": {
+    "A": {
+      "picture": "plane",
+      "label": "plane",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "green_cube",
+          "class_id": 3,
+          "model_class": "cube_green",
+          "bbox": [
+            227.3,
+            287.3,
+            302.9,
+            358.9
+          ],
+          "confidence": 0.963
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            13.9,
+            223.9,
+            545.3,
+            360.0
+          ],
+          "confidence": 0.836
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797550706,
+          "nanosec": 895439104
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797550706,
+          "nanosec": 895439104
+        }
+      }
+    },
+    "B": {
+      "picture": "apple",
+      "label": "apple",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [],
+      "object_detections": [
+        {
+          "label": "hole",
+          "class_id": 5,
+          "model_class": "hole",
+          "bbox": [
+            291.7,
+            162.7,
+            343.5,
+            190.1
+          ],
+          "confidence": 0.939
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797550724,
+          "nanosec": 767995904
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797550724,
+          "nanosec": 767995904
+        }
+      }
+    },
+    "C": {
+      "picture": "cow",
+      "label": "cow",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "blue_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "blue_cube",
+          "class_id": 2,
+          "model_class": "cube_blue",
+          "bbox": [
+            308.6,
+            284.2,
+            368.4,
+            359.5
+          ],
+          "confidence": 0.533
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            81.7,
+            208.0,
+            631.6,
+            360.0
+          ],
+          "confidence": 0.901
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797550775,
+          "nanosec": 729607936
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797550775,
+          "nanosec": 729607936
+        }
+      }
+    }
+  },
+  "objects": {
+    "chair": {
+      "waypoint": "C",
+      "source": "yolo",
+      "confidence": 0.901,
+      "bbox": [
+        81.7,
+        208.0,
+        631.6,
+        360.0
+      ],
+      "class_id": 1,
+      "model_class": "chair"
+    },
+    "hole": {
+      "waypoint": "B",
+      "source": "yolo",
+      "confidence": 0.939,
+      "bbox": [
+        291.7,
+        162.7,
+        343.5,
+        190.1
+      ],
+      "class_id": 5,
+      "model_class": "hole"
+    }
+  },
+  "robot": {
+    "holding": "green_cube"
+  }
+}

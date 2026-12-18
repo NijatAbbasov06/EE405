@@ -3,6 +3,11 @@ import fcntl
 import json
 from copy import deepcopy
 
+import subprocess
+import time
+from pathlib import Path
+from ament_index_python.packages import get_package_prefix
+from std_srvs.srv import Trigger
 import rclpy
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
@@ -17,6 +22,8 @@ from pick_cube_new import pick_cube
 from place_cube_new import place_cube
 from stack_cube_temporary_new import stack_cube
 from push_red_button_new import push_button
+from insert_cube_into_hole import insert_cube, raise_arm
+import insert_cube_into_hole as insertion
 
 
 ACTION_FUNCTIONS = {
@@ -24,6 +31,7 @@ ACTION_FUNCTIONS = {
     "place_cube": place_cube,
     "stack_cube": stack_cube,
     "push_button": push_button,
+    "insert_cube": insert_cube,
 }
 ARM_ACTIONS = {"pick_cube", "place_cube", "stack_cube"}
 FIXTURE_ACTIONS = {"push_button", "insert_cube"}
@@ -57,6 +65,154 @@ def apply_fixture(world, step, waypoint):
             raise ValueError("Wrong cube for insertion")
         world.setdefault("inserted", []).append(held)
         world["robot"]["holding"] = None
+
+
+def blocked(world, step, wp, current):
+    """LIVE: why this step can't be done now (an earlier step failed), or None. Same checks as prepare_route."""
+    if current != wp:
+        return f"the robot is not in {wp}"
+    test = deepcopy(world)
+    try:
+        if step["action"] in ARM_ACTIONS:
+            with verified_cube_action(test, step, wp):
+                pass
+        else:
+            apply_fixture(test, step, wp)
+    except (RuntimeError, ValueError, KeyError) as error:
+        return str(error)
+    return None
+
+
+def back_to_known(world, path):
+    """After a failed step: the inventory as it was before it (verified_cube_action marked it uncertain)."""
+    world.pop("pending_action", None)
+    world["scan_status"] = "complete"
+    write_json(path, world)
+
+
+def put_down(node, world, cube, wp, path):
+    """After a failed place, stack or insertion the cube may still be in the gripper: put it on this zone's chair.
+    If that fails too, the cube counts as still in the gripper, so later steps that need an empty gripper skip."""
+    node.report(f"RECOVER: putting {cube} down on the chair in {wp}")
+    step = {"action": "place_cube", "cube": cube, "target": "chair"}
+    try:
+        with verified_cube_action(world, step, wp, path=path):
+            if place_cube(step) is not True:
+                raise RuntimeError("placing on the chair failed")
+        return True
+    except RuntimeError as error:
+        back_to_known(world, path)
+        node.report(f"RECOVER failed ({error}): {cube} counted as still in the gripper")
+        return False
+
+
+def do_action(node, world, step, wp, path):
+    """LIVE: one arm or button/insert action. True when it worked. On failure the run carries on: the inventory goes
+    back to what is known, and a cube that may still be in the gripper is put down on the chair."""
+    name = step["action"]
+    action = ACTION_FUNCTIONS[name]
+    try:
+        if name in ARM_ACTIONS:
+            with verified_cube_action(world, step, wp, path=path):
+                if action(step) is not True:
+                    raise RuntimeError(f"{name} failed at {wp}")
+            return True
+        updated = deepcopy(world)
+        apply_fixture(updated, step, wp)
+        write_json(path, dict(world, scan_status="uncertain", pending_action=step))
+        if action(step) is not True:
+            raise RuntimeError(f"{name} failed at {wp}")
+        write_json(path, updated)
+        world.clear()
+        world.update(updated)
+        return True
+    except RuntimeError as error:
+        node.report(f"FAILED, carrying on: {error}")
+    back_to_known(world, path)
+    cube = step.get("cube")
+    if name in ("place_cube", "stack_cube"):
+        put_down(node, world, cube, wp, path)
+    elif name == "insert_cube":
+        if "top" in getattr(insertion, "MISSED", {}):   # let go, but not in the hole: the gripper is empty
+            world["robot"]["holding"] = None
+            world.setdefault("not_inserted", []).append(cube)
+            write_json(path, world)
+        else:                                         # failed before letting go: still in the gripper
+            put_down(node, world, cube, wp, path)
+    return False
+
+
+def drive(node, wp, tries=3):
+    """LIVE: Nav2 to wp, up to `tries` times. Returns wp, or None if the robot never got there."""
+    for attempt in range(1, tries + 1):
+        try:
+            if navigate_to(wp, go=True) == wp:
+                return wp
+        except RuntimeError as error:
+            node.report(f"drive to {wp} failed ({attempt}/{tries}): {error}")
+    return None
+
+
+def restore_initial_arm(node):
+    executable = Path(get_package_prefix("controller")) / "lib/controller/init_pose"
+    params = Path.home() / "ros2_ws/src/driver/controller/config/init_pose.yaml"
+    action = Path.home() / "software/arm_pc/ActionGroups/init.d6a"
+
+    for path in (executable, params, action):
+        if not path.is_file():
+            raise RuntimeError(f"Missing arm initialization file: {path}")
+
+    name = f"mission_return_init_{time.monotonic_ns()}"
+    client = node.create_client(Trigger, f"/{name}/init_finish")
+    process = None
+
+    try:
+        process = subprocess.Popen([
+            str(executable),
+            "--ros-args",
+            "--params-file", str(params),
+            "-r", f"__node:={name}",
+        ])
+        deadline = time.monotonic() + 20.0
+
+        while not client.wait_for_service(timeout_sec=0.25):
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"Arm init node exited before completion (exit {process.returncode})"
+                )
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Timed out waiting for the arm init action")
+
+        future = client.call_async(Trigger.Request())
+        rclpy.spin_until_future_complete(node, future, timeout_sec=2.0)
+        if not future.done() or future.result() is None or not future.result().success:
+            raise RuntimeError("Arm init node did not confirm completion")
+
+        node.report("Arm init action complete")
+    finally:
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        node.destroy_client(client)
+
+
+def reset_arm(node, world, tries=2):
+    """Before the drive home: arm back to the robot's startup pose (the vendor init action, as at boot), the pose the
+    zone scan looks from. Skipped while a cube is in the gripper. Tried twice; never stops the run."""
+    if world.get("robot", {}).get("holding") is not None:
+        node.report("Arm left as it is: a cube is still in the gripper")
+        return
+    for attempt in range(1, tries + 1):
+        try:
+            node.report("Returning arm to startup pose")
+            restore_initial_arm(node)
+            return
+        except RuntimeError as error:
+            node.report(f"arm reset failed ({attempt}/{tries}): {error}")
 
 
 class MissionNode(Node):
@@ -166,8 +322,6 @@ def run(node, text, args):
         raise RuntimeError(plan.get("reason", "Plan rejected"))
 
     if args.execute:
-        if any(step["action"] == "insert_cube" for step in plan["actions"]):
-            raise RuntimeError("Cube insertion is not implemented")
         if plan["holding"] is not None:
             raise RuntimeError("Mission must finish with an empty gripper")
         if plan["return_home"] is not True:
@@ -179,15 +333,18 @@ def run(node, text, args):
         plan,
         validated=True,
         execution_enabled=args.execute,
-        stop_actions=["insert_cube"],
     )
     node.preview.publish(String(data=json.dumps(preview)))
 
     print("========== GENERATED PLAN ==========")
     print(json.dumps([s for s, _, _ in route], indent=2), flush=True)
 
+    if args.execute:
+        load_actions()
+
     mode = "LIVE" if args.execute else "SIM"
     current = WAYPOINTS[-1]
+    not_done = []                                     # LIVE: steps that failed or could not be done
 
     for i, (step, wp, level) in enumerate(route, 1):
         name = step["action"]
@@ -200,49 +357,95 @@ def run(node, text, args):
             raise RuntimeError("Inventory changed")
 
         if name in ACTION_FUNCTIONS:
-            if current != wp:
-                raise RuntimeError(f"{name} requires waypoint {wp}")
-
-            action = ACTION_FUNCTIONS[name]
-            if name in ARM_ACTIONS:
-                with verified_cube_action(world, step, wp, path=path) as actual:
-                    if actual != level:
-                        raise RuntimeError("Cube level changed")
-                    if action(step) is not True:
-                        raise RuntimeError(f"{name} failed at {wp}")
-            else:
-                updated = deepcopy(world)
-                apply_fixture(updated, step, wp)
-                write_json(
-                    path,
-                    dict(world, scan_status="uncertain", pending_action=step),
-                )
-                if action(step) is not True:
-                    raise RuntimeError(f"{name} failed at {wp}")
-                write_json(path, updated)
-                world = updated
+            reason = blocked(world, step, wp, current)
+            if reason:                                # depends on a step that failed: skip it, carry on
+                node.report(f"SKIP {i}/{len(route)} {name}: {reason}")
+                not_done.append(f"{i} {json.dumps(step)}: skipped ({reason})")
+            elif not do_action(node, world, step, wp, path):
+                not_done.append(f"{i} {json.dumps(step)}: failed")
             continue
 
         if name not in ("navigate_to", "return_home"):
             raise RuntimeError("Unknown action")
 
+        if name == "return_home" and current != wp:
+            reset_arm(node, world)                    # camera back to the startup pose for the next scan
+
         if current != wp:
-            current = navigate_to(wp, go=True)
+            if i < len(route) and route[i][0]["action"] == "insert_cube":
+                for attempt in range(1, 4):          # the held cube would hang at the box's height
+                    if raise_arm() is True:
+                        break
+                    print(f"arm raise failed ({attempt}/3)" + (", trying again" if attempt < 3 else ""), flush=True)
+                else:
+                    print("arm not raised after 3 tries: driving to the hole anyway", flush=True)
+            current = drive(node, wp)
             if current != wp:
-                raise RuntimeError("Navigation failed")
+                not_done.append(f"{i} {json.dumps(step)}: did not arrive")
 
     result = world if args.execute else sim
     held = result["robot"].get("holding")
 
     if args.execute:
-        if current != "home":
-            raise RuntimeError("Robot did not return home")
-        if held is not None:
-            raise RuntimeError("Gripper is still occupied")
         node.completed_scan_id = result["scan_id"]
-        node.report("LIVE mission complete. Robot returned home.")
+        for line in not_done:
+            node.report("NOT DONE " + line)
+        node.report(f"LIVE mission finished: {len(route) - len(not_done)}/{len(route)} steps done, "
+                    f"robot {'at home' if current == 'home' else 'NOT at home'}, holding {held or 'nothing'}.")
     else:
         node.report(f"SIM mission complete. Holding: {held or 'nothing'}")
+
+def _ollama(keep_alive):
+    """Load (keep_alive -1) or unload (keep_alive 0) the planner model in Ollama."""
+    import urllib.request
+    import qwen_planner as qp
+    url = qp.OLLAMA_URL.rsplit("/api/", 1)[0] + "/api/generate"
+    body = json.dumps({"model": qp.MODEL_NAME, "keep_alive": keep_alive}).encode()
+    request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=120) as response:
+        response.read()
+
+
+def preload():
+    """Before 'LIVE ready': Qwen first (so it gets the GPU), then the scan's YOLO, SIFT references, Nav2."""
+    import time
+    import numpy as np
+    t0 = time.time()
+    try:
+        _ollama(-1)
+        print(f"Qwen loaded in {time.time() - t0:.1f} s", flush=True)
+        import yolo26_inventory as yi
+        import identify_zone as iz
+        import waypoint_nav_test as wn
+        yi.load_model().predict(np.zeros((480, 640, 3), np.uint8), conf=0.25, imgsz=640, verbose=False)
+        iz.recognizer()
+        wn.shared_node()
+        print(f"Preloaded in {time.time() - t0:.1f} s", flush=True)
+    except Exception as error:
+        print(f"Preload incomplete after {time.time() - t0:.1f} s: {type(error).__name__}: {error}", flush=True)
+
+
+def load_actions():
+    """After the plan: unload Qwen, then load the pick models and compile JAX, before the first action."""
+    import time
+    import numpy as np
+    t0 = time.time()
+    try:
+        _ollama(0)
+        print("Qwen unloaded", flush=True)
+    except Exception as error:
+        print(f"Qwen unload failed: {type(error).__name__}: {error}", flush=True)
+    try:
+        import pick_cube_new as pc
+        g = pc._load()                                          # corners model + Lab 4 code (boxes model shared)
+        q = np.array([0.0, 0.0, 1.24, 1.9, 0.0])
+        for name in ("cam", "tcp", "j3", "j4", "j5"):
+            pc._fk(g, q, name)                                  # JAX compiles each FK once
+        g.inverse_kinematics(q, pc._fk(g, q, "tcp"), n_restarts=0)   # JAX compiles IK once
+        pc._model.predict(np.zeros((480, 640, 3), np.uint8), verbose=False)
+        print(f"Action models loaded in {time.time() - t0:.1f} s", flush=True)
+    except Exception as error:                                   # the actions still load on first use
+        print(f"Action preload incomplete after {time.time() - t0:.1f} s: {type(error).__name__}: {error}", flush=True)
 
 
 def main():
@@ -255,6 +458,13 @@ def main():
 
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     node = MissionNode()
+    if args.execute:
+        preload()
+        if ZONE_MAP.exists():          # every controller start is a fresh arena: the scan rebuilds the world
+            import time
+            stale = ZONE_MAP.with_name(f"zone_map.before_start_{time.strftime('%Y%m%d-%H%M%S')}.json")
+            ZONE_MAP.rename(stale)
+            print(f"Old world file moved to {stale.name}; the scan starts fresh", flush=True)
 
     try:
         while rclpy.ok():

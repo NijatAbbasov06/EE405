@@ -42,42 +42,10 @@ def resolve_waypoint(target, zone_map=ZONE_MAP):
 
 
 def navigate_to(target, *, go=False, zone_map=ZONE_MAP):
+    """Drive in this process (Nav2, then the final approach). rclpy.init() must be done."""
     waypoint = resolve_waypoint(target, zone_map)
-    command = [sys.executable, "-u", str(ROOT / "waypoint_nav_test.py"), waypoint]
-    if go:
-        command.append("--go")
-
-    expected = "NAVIGATION SUCCESSFUL" if go else "DRY RUN COMPLETE"
-    confirmed = False
-
-    with subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True,
-    ) as process:
-        try:
-            for line in process.stdout:
-                print(line, end="", flush=True)
-                confirmed |= line.strip() == expected
-            status = process.wait()
-        except KeyboardInterrupt:
-            if process.poll() is None:
-                process.send_signal(signal.SIGINT)
-            try:
-                output, _ = process.communicate(timeout=20)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate()
-                raise RuntimeError("Waypoint runner did not confirm cancellation.") from None
-            if output:
-                print(output, end="", flush=True)
-            raise
-
-    if status != 0 or not confirmed:
-        raise RuntimeError(f"Waypoint {waypoint} did not report {expected} (exit {status}).")
-
+    import waypoint_nav_test           # loaded once; its node and Nav2 connection are reused
+    waypoint_nav_test.run_waypoint(waypoint, go=go)
     return waypoint
 
 
@@ -88,6 +56,9 @@ def main():
     parser.add_argument("--zone-map", type=Path, default=ZONE_MAP)
     args = parser.parse_args()
 
+    import rclpy
+    from rclpy.signals import SignalHandlerOptions
+    rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     try:
         navigate_to(args.target, go=args.go, zone_map=args.zone_map)
     except KeyboardInterrupt:
@@ -96,6 +67,9 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
         print(f"Navigation failed: {error}", file=sys.stderr)
         return 1
+    finally:
+        if rclpy.ok():
+            rclpy.shutdown()
     return 0
 
 

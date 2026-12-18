@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Ask the local Qwen model for a mission action list."""
+
+import json
+import queue
+import sys
+import threading
+import urllib.request
+from copy import deepcopy
+from pathlib import Path
+
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import String
+
+
+ROS_COMMAND_TOPIC = "/keyboard_teleop/key"
+ROS_PLAN_TOPIC = "/mission_manager/plan_preview"
+ROS_STATUS_TOPIC = "/mission_manager/planner_status"
+
+OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
+MODEL_NAME = "qwen3.5:2b"
+OLLAMA_TIMEOUT = 180
+MAX_ACTIONS = 24
+MAX_ATTEMPTS = 2
+WORLD_FILE = Path(__file__).with_name("zone_map.json")
+
+NAME = {"type": "string", "minLength": 1}
+ACTION_FIELDS = {
+    "navigate_to": ({"target": NAME}, ()),
+    "pick_cube": ({"cube": NAME}, ()),
+    "place_cube": (
+        {
+            "cube": NAME,
+            "zone": NAME,
+            "target": {"enum": ["auto", "chair", "hole_box"]},
+        },
+        ("target",),
+    ),
+    "stack_cube": ({"cube": NAME, "on": NAME, "zone": NAME}, ()),
+    "insert_cube": ({"cube": NAME, "target": {"enum": ["hole"]}}, ()),
+    "push_button": ({"target": {"enum": ["red_button"]}}, ()),
+}
+
+
+ACTION_SCHEMA = {
+    "type": "object",
+    "required": ["actions"],
+    "additionalProperties": False,
+    "properties": {
+        "reason": NAME,
+        "actions": {
+            "type": "array",
+            "maxItems": MAX_ACTIONS,
+            "items": {
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {"action": {"enum": [name]}, **fields},
+                        "required": [
+                            "action",
+                            *(field for field in fields if field not in optional),
+                        ],
+                        "additionalProperties": False,
+                    }
+                    for name, (fields, optional) in ACTION_FIELDS.items()
+                ]
+            },
+        },
+    },
+}
+
+SYSTEM_PROMPT = """
+Return {"actions":[...]} with the complete ordered robot mission.
+Use the current inventory supplied with the instruction. Example inventories
+below are illustrative. Use the exact zone labels and cube IDs from the input.
+
+ACTION FORMATS
+- navigate_to: {"action":"navigate_to","target":"ZONE"}
+- pick_cube: {"action":"pick_cube","cube":"CUBE"}
+- place_cube: {"action":"place_cube","cube":"CUBE","zone":"ZONE"}
+  Add "target":"chair" or "target":"hole_box" only when the user requests
+  that surface. Otherwise the arm chooses the surface and position.
+- stack_cube: {"action":"stack_cube","cube":"CUBE","on":"SUPPORT","zone":"ZONE"}
+- insert_cube: {"action":"insert_cube","cube":"CUBE","target":"hole"}
+- push_button: {"action":"push_button","target":"red_button"}
+
+FIND THE ZONE BEFORE EVERY ACTION
+The robot starts with no confirmed current zone. Only navigate_to changes
+the robot's zone. For each physical action, look up the required zone:
+- pick_cube: the cube's latest zone.
+- place_cube: the requested destination zone.
+- stack_cube: the support cube's latest zone.
+- insert_cube: the zone in fixtures.hole.
+- push_button: the zone in fixtures.red_button.
+
+If the current zone is unknown or different, add navigate_to with the
+required zone label before acting. Reuse the current zone when it matches.
+Check again after each clause, including clauses beginning with "then".
+A zone field on a placement or stack action does not move the robot.
+Fixture IDs are used as action targets. Navigation targets are zone labels.
+
+UPDATE YOUR WORKING INVENTORY
+The scan is the starting state. After each action, use the updated state for
+the rest of the plan:
+- navigate_to updates the robot's zone. Objects stay where they are.
+- pick_cube removes the cube from its zone and from its support, then puts
+  it in the gripper. A held cube is no longer available at its old zone.
+- place_cube adds the held cube to the destination zone, on the surface.
+  The gripper becomes empty.
+- stack_cube adds the held cube to the support cube's zone and records that
+  it is on that support. The gripper becomes empty.
+- insert_cube removes the held cube from the available inventory and empties
+  the gripper.
+- push_button leaves cube locations unchanged.
+
+Look up a cube again before every later pickup. If red moved from dog to
+zebra, its next pickup happens in zebra. When a user says "it", keep track
+of the cube they meant even while moving other cubes out of the way.
+
+GRIPPER AND STACKS
+Pick only with an empty gripper. Place, stack, or insert the cube being held.
+Press with an empty gripper. Press twice means two push_button actions.
+
+An entry with "on":"red_cube" is ABOVE red. To pick a covered cube, first
+pick the topmost blocker and put it down away from the stack. Repeat until
+the originally requested cube is uncovered. Then pick that original cube
+and complete the request. Moving a blocker is an intermediate step.
+
+"Put X on top of Y" means stack X with "on":"Y" in Y's zone.
+"Put X on a chair" means place_cube with target chair.
+"Put X into the hole" means insert_cube in the hole's zone.
+
+FINISH THE REQUEST
+Follow every clause in order and preserve the requested counts. Add cube
+actions only when requested or needed to carry out the task. Before
+returning, check that the final requested result is achieved.
+On retry, fix the reported error and recheck the remaining steps.
+If a required fact is missing or the request is unsupported, return
+{"actions":[],"reason":"Explain why"}. The controller adds the home leg.
+For a home-only request with an empty gripper, return {"actions":[]}.
+
+EXAMPLES
+
+"Go to bird, then press the red button twice." The button is in zebra.
+{"actions":[
+  {"action":"navigate_to","target":"bird"},
+  {"action":"navigate_to","target":"zebra"},
+  {"action":"push_button","target":"red_button"},
+  {"action":"push_button","target":"red_button"}
+]}
+
+"Move red from dog to the chair in zebra, then pick it up and move it to bird."
+Red starts in dog. Its second pickup must be in zebra.
+{"actions":[
+  {"action":"navigate_to","target":"dog"},
+  {"action":"pick_cube","cube":"red_cube"},
+  {"action":"navigate_to","target":"zebra"},
+  {"action":"place_cube","cube":"red_cube","zone":"zebra","target":"chair"},
+  {"action":"pick_cube","cube":"red_cube"},
+  {"action":"navigate_to","target":"bird"},
+  {"action":"place_cube","cube":"red_cube","zone":"bird"}
+]}
+
+"Put red on top of green." Red is in zebra. Green is uncovered in bird.
+{"actions":[
+  {"action":"navigate_to","target":"zebra"},
+  {"action":"pick_cube","cube":"red_cube"},
+  {"action":"navigate_to","target":"bird"},
+  {"action":"stack_cube","cube":"red_cube","on":"green_cube","zone":"bird"}
+]}
+
+"Pick up the bottom cube of the stack in bird." Green is on blue, and blue
+is on red. Put green and blue down first, then finish holding red.
+{"actions":[
+  {"action":"navigate_to","target":"bird"},
+  {"action":"pick_cube","cube":"green_cube"},
+  {"action":"place_cube","cube":"green_cube","zone":"bird"},
+  {"action":"pick_cube","cube":"blue_cube"},
+  {"action":"place_cube","cube":"blue_cube","zone":"bird"},
+  {"action":"pick_cube","cube":"red_cube"}
+]}
+
+"Insert the cube you're holding, then press the button."
+The robot holds blue. The hole is in dog. The button is in bird.
+{"actions":[
+  {"action":"navigate_to","target":"dog"},
+  {"action":"insert_cube","cube":"blue_cube","target":"hole"},
+  {"action":"navigate_to","target":"bird"},
+  {"action":"push_button","target":"red_button"}
+]}
+""".strip()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def build_inventory(world):
+    require(world.get("scan_status") == "complete", "A complete scan is required")
+    zones = world["zones"]
+    require(isinstance(zones, dict) and len(zones) == 3, "Expected three scanned zones")
+
+    names = {}
+    cubes = {}
+    complete_zones = []
+    for waypoint, record in zones.items():
+        name = record.get("picture") or record.get("label")
+        require(
+            isinstance(name, str) and name and name not in names.values(),
+            f"Missing or duplicate zone label at {waypoint}",
+        )
+        names[waypoint] = name
+        observed = record.get("cubes")
+        if record.get("cubes_observed", observed is not None):
+            require(isinstance(observed, list), f"Invalid cube inventory in {name}")
+            complete_zones.append(name)
+        for item in observed or []:
+            data = {"id": item} if isinstance(item, str) else item
+            cube = data["id"]
+            require(isinstance(cube, str) and cube and cube not in cubes,
+                    f"Invalid or duplicate cube in {name}")
+            cubes[cube] = {
+                "zone": name,
+                "on": data.get("on"),
+                "accessible": data.get("accessible", True),
+            }
+
+    fixtures = {}
+    for name, record in world.get("objects", {}).items():
+        if record is not None:
+            zone = names.get(record.get("waypoint")) or record.get("zone")
+            require(zone in names.values(), f"Unknown zone for {name}")
+            fixtures[name] = zone
+
+    return {
+        "zones": list(names.values()),
+        "complete_cube_zones": complete_zones,
+        "cubes": cubes,
+        "fixtures": fixtures,
+        "holding": world.get("robot", {}).get("holding"),
+    }
+
+
+def schema_for_inventory(inventory):
+    schema = deepcopy(ACTION_SCHEMA)
+    variants = schema["properties"]["actions"]["items"]["anyOf"]
+    zones = inventory["zones"]
+    known_cubes = set(inventory["cubes"])
+    if inventory["holding"]:
+        known_cubes.add(inventory["holding"])
+    cubes = sorted(known_cubes)
+    fixtures = inventory["fixtures"]
+    allowed = []
+
+    for variant in variants:
+        fields = variant["properties"]
+        action = fields["action"]["enum"][0]
+        if "cube" in fields and not cubes:
+            continue
+        if action == "push_button" and "red_button" not in fixtures:
+            continue
+        if action == "insert_cube" and "hole" not in fixtures:
+            continue
+        if action == "navigate_to":
+            fields["target"] = {"enum": zones}
+        if "zone" in fields:
+            fields["zone"] = {"enum": zones}
+        if "cube" in fields:
+            fields["cube"] = {"enum": cubes}
+        if "on" in fields:
+            fields["on"] = {"enum": cubes}
+        if action == "place_cube" and "hole" not in fixtures:
+            fields["target"] = {"enum": ["auto", "chair"]}
+        allowed.append(variant)
+
+    schema["properties"]["actions"]["items"]["anyOf"] = allowed
+    return schema
+
+
+def query_qwen(instruction, inventory, previous_error=None):
+    content = {"instruction": instruction, "inventory": inventory}
+    if previous_error:
+        content["previous_error"] = previous_error
+
+    request = urllib.request.Request(
+        OLLAMA_URL,
+        data=json.dumps({
+            "model": MODEL_NAME,
+            "stream": False,
+            "think": False,
+            "format": schema_for_inventory(inventory),
+            "options": {"temperature": 0, "num_predict": 1600},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": json.dumps(content)},
+            ],
+        }).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=OLLAMA_TIMEOUT) as response:
+        return json.loads(json.load(response)["message"]["content"])
+
+
+def validate_reply(reply):
+    require(
+        isinstance(reply, dict) and "actions" in reply
+        and reply.keys() <= {"actions", "reason"},
+        "Expected an object containing actions and an optional reason",
+    )
+    actions = reply["actions"]
+    require(isinstance(actions, list) and len(actions) <= MAX_ACTIONS,
+            "Expected an actions list within the action limit")
+    if "reason" in reply:
+        reason = reply["reason"]
+        require(not actions and isinstance(reason, str) and bool(reason.strip()),
+                "A rejection must contain a reason and an empty actions list")
+
+    for step in actions:
+        require(isinstance(step, dict), "Each action must be an object")
+        name = step.get("action")
+        require(isinstance(name, str) and name in ACTION_FIELDS,
+                f"Unsupported action: {name!r}")
+        fields, optional = ACTION_FIELDS[name]
+        supplied = step.keys() - {"action"}
+        require(set(fields) - set(optional) <= supplied <= set(fields),
+                f"Wrong fields for {name}")
+        for field in supplied:
+            value = step[field]
+            spec = fields[field]
+            if "enum" in spec:
+                valid = value in spec["enum"]
+            elif spec["type"] == "integer":
+                valid = type(value) is int and value >= spec["minimum"]
+            else:
+                valid = isinstance(value, str) and bool(value.strip())
+            require(valid, f"Invalid {name}.{field}")
+
+    return actions
+
+
+def plan_mission(instruction, world=None, *, validate_route=None):
+    result = {
+        "instruction": instruction,
+        "actions": [],
+        "execution_enabled": False,
+        "validated": False,
+    }
+    try:
+        if world is None:
+            world = json.loads(WORLD_FILE.read_text(encoding="utf-8"))
+        inventory = build_inventory(world)
+
+        previous_error = None
+        for _ in range(MAX_ATTEMPTS):
+            try:
+                reply = query_qwen(instruction, inventory, previous_error)
+                actions = validate_reply(reply)
+                if "reason" in reply:
+                    return {**result, "status": "cannot_plan", "reason": reply["reason"]}
+
+                holding = inventory["holding"]
+                for step in actions:
+                    if step["action"] == "pick_cube":
+                        holding = step["cube"]
+                    elif step["action"] in {"place_cube", "stack_cube", "insert_cube"}:
+                        holding = None
+
+                candidate = {
+                    **result,
+                    "status": "ready",
+                    "actions": actions,
+                    "holding": holding,
+                    "return_home": holding is None,
+                    "world_source": "observed",
+                }
+                if validate_route is not None:
+                    validate_route(candidate)
+                    candidate["validated"] = True
+                return candidate
+            except (RuntimeError, ValueError, KeyError, TypeError) as error:
+                previous_error = str(error)
+
+        raise ValueError(previous_error or "Qwen did not return a valid plan")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return {**result, "status": "cannot_plan", "reason": str(error)}
+
+
+class QwenPlannerNode(Node):
+    """Publish plan previews when running without the mission controller."""
+
+    def __init__(self):
+        super().__init__("qwen_mission_planner")
+        self.plan_pub = self.create_publisher(String, ROS_PLAN_TOPIC, 10)
+        self.status_pub = self.create_publisher(String, ROS_STATUS_TOPIC, 10)
+        self.command_sub = self.create_subscription(
+            String, ROS_COMMAND_TOPIC, self.on_command, 10
+        )
+        self.requests = queue.Queue()
+        self.results = queue.Queue()
+        self.busy = False
+        self.worker = threading.Thread(target=self.worker_loop, daemon=True)
+        self.worker.start()
+        self.timer = self.create_timer(0.1, self.publish_pending_results)
+
+    def publish_status(self, status, detail=""):
+        self.status_pub.publish(String(data=json.dumps({"status": status, "detail": detail})))
+
+    def on_command(self, message):
+        command, _, instruction = message.data.strip().partition(" ")
+        if command.lower() != "run_mission":
+            return
+        instruction = instruction.strip()
+        if not instruction:
+            self.publish_status("rejected", "Empty instruction")
+            return
+        if self.busy:
+            self.publish_status("busy", "Another mission is being planned")
+            return
+        self.busy = True
+        self.publish_status("planning", instruction)
+        self.requests.put(instruction)
+
+    def worker_loop(self):
+        while True:
+            self.results.put(plan_mission(self.requests.get()))
+
+    def publish_pending_results(self):
+        try:
+            result = self.results.get_nowait()
+        except queue.Empty:
+            return
+        self.plan_pub.publish(String(data=json.dumps(result)))
+        self.publish_status(
+            result["status"], result.get("reason", "Plan preview published")
+        )
+        self.busy = False
+
+
+def run_self_tests():
+    from unittest.mock import patch
+
+    world = {
+        "scan_status": "complete",
+        "zones": {
+            "A": {"picture": "bird", "cubes": ["red_cube"]},
+            "B": {"picture": "dog", "cubes": []},
+            "C": {"picture": "zebra", "cubes": []},
+        },
+    }
+    actions = [
+        {"action": "navigate_to", "target": "bird"},
+        {"action": "pick_cube", "cube": "red_cube"},
+        {"action": "navigate_to", "target": "dog"},
+        {"action": "place_cube", "cube": "red_cube", "zone": "dog"},
+    ]
+    with patch(__name__ + ".query_qwen", return_value={"actions": actions}):
+        plan = plan_mission("Take red over to dog and put it down.", world)
+
+    assert plan["status"] == "ready", plan
+    assert plan["actions"] is actions
+    assert plan["holding"] is None and plan["return_home"]
+    print("PASS: Qwen's action list is forwarded unchanged")
+
+
+def main():
+    if "--self-test" in sys.argv:
+        run_self_tests()
+        return
+
+    rclpy.init()
+    node = QwenPlannerNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

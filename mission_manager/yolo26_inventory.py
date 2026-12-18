@@ -50,6 +50,19 @@ def waypoint_records(result, frame):
     }
 
 
+_model = []
+
+
+def load_model():
+    """The scan's YOLO, loaded once per process."""
+    if not _model:
+        from ultralytics import YOLO
+        if not MODEL_PATH.is_file():
+            raise FileNotFoundError(f"YOLO26 checkpoint missing: {MODEL_PATH}")
+        _model.append(YOLO(str(MODEL_PATH)))
+    return _model[0]
+
+
 def observe_waypoint():
     import rclpy
     from cv_bridge import CvBridge
@@ -64,7 +77,7 @@ def observe_waypoint():
     if not MODEL_PATH.is_file():
         raise FileNotFoundError(f"YOLO26 checkpoint missing: {MODEL_PATH}")
 
-    model = YOLO(str(MODEL_PATH))
+    model = load_model()
     context = Context()
     rclpy.init(args=[], context=context, signal_handler_options=SignalHandlerOptions.NO)
     executor = SingleThreadedExecutor(context=context)

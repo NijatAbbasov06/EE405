@@ -13,44 +13,49 @@ from pathlib import Path
 from navigate_to import WAYPOINTS, navigate_to
 from yolo26_inventory import MODEL_PATH, assign_observed_objects, observe_waypoint
 from zone_inventory import write_json
+import identify_zone
 
 ROOT = Path(__file__).resolve().parent
 ZONE_MAP = ROOT / "zone_map.json"
 PICTURES = {"apple", "bird", "bicycle", "cat", "cow", "dog", "horse", "plane", "zebra"}
 
 
+# Joints 1-5 (rad) for looking over a box at the wall picture: camera 15 deg below horizontal,
+# about 41 cm above the floor and 24 cm ahead of the robot centre (FK with camera_extrinsics.json).
+WALL_LOOK = [0.0, 0.0, 1.24, 0.65, 0.0]
+
+
+def _raise_camera():
+    import pick_cube_new as pc
+    g = pc._load()
+    node = g.GraspingNode("zone_wall_look")
+    before = node.get_joint_positions()
+    print("Raising the camera to 15 deg below horizontal and retrying", flush=True)
+    node.move_to(WALL_LOOK, 1.5)
+    return node, before
+
+
 def scan_picture(waypoint, used_pictures=()):
-    result_path = Path.home() / f"zone_{waypoint}_result.json"
-    command = [
-        sys.executable, "-u", str(ROOT / "identify_zone.py"),
-        "--waypoint", waypoint, "--frames", "12", "--result-only",
-    ]
-
-    while True:
-        try:
-            previous_stamp = (
-                result_path.stat().st_mtime_ns if result_path.exists() else None
-            )
-            subprocess.run(command, check=True, timeout=90)
-            if result_path.stat().st_mtime_ns == previous_stamp:
-                raise RuntimeError("SIFT did not write a fresh result")
-
-            result = json.loads(result_path.read_text(encoding="utf-8"))
-            label = result.get("label")
-            if (
-                result.get("waypoint") != waypoint
-                or result.get("status") != "recognized"
-                or label not in PICTURES
-            ):
-                raise RuntimeError(f"No unique picture winner: {result.get('votes', {})}")
-            if label in used_pictures:
-                raise RuntimeError(f"{label!r} was already assigned to another zone")
-
-        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"SIFT at {waypoint}: {error}. Retrying here.", flush=True)
-            time.sleep(1.0)
-        else:
-            return result
+    arm = None                     # (node, joints before) while the camera is raised
+    try:
+        while True:
+            try:
+                result = identify_zone.identify(waypoint, frames=12)
+                label = result.get("label")
+                if result.get("status") != "recognized" or label not in PICTURES:
+                    raise RuntimeError(f"No clear picture winner: {result.get('votes', {})}")
+                if label in used_pictures:
+                    raise RuntimeError(f"{label!r} was already assigned to another zone")
+                return result
+            except (RuntimeError, OSError, ValueError) as error:
+                print(f"SIFT at {waypoint}: {error}. Retrying here.", flush=True)
+                if arm is None:
+                    arm = _raise_camera()
+    finally:
+        if arm is not None:        # back to the camera pose the cube scan expects
+            node, before = arm
+            node.move_to(before, 1.5)
+            node.destroy_node()
 
 
 def scan_all_zones():

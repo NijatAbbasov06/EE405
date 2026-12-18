@@ -24,7 +24,7 @@ detection:
   corner_conf: 0.5                  # YOLO corner confidence (arm)
 
 pick:
-  tries: 2                          # attempts per pick (1 retry after a missed grasp)
+  tries: 4                          # attempts per pick (1 retry after a missed grasp)
 
 place:
   drop: 0.01                        # m, cube bottom this far above the surface when the gripper opens
@@ -38,11 +38,12 @@ button:
   hold: 0.5                         # s, held at the bottom of the press
 
 insert:
-  tilts: [20, 25, 30, 35]           # deg, gripper tilts tried, in this order (simulation: hole 20-26 cm away)
-  approach: 0.03                    # m, straight-down part of the path
-  corner_depth: 0.008               # m, cube's lowest corner this far into the hole before letting go
+  tilts: [20, 25, 30, 35, 40]           # deg, gripper tilts tried, in this order (simulation: hole 20-26 cm away)
+  approach: 0.02                    # m, straight-down part of the path
+  corner_depth: 0.0               # m, cube's lowest corner this far into the hole before letting go
   push_depth: 0.02                  # m, closed fingertips go this far into a stuck cube's top face
-  pushes: 3                         # pushes at most, while the cube is still partly in the hole
+  pushes: 6                         # pushes at most, while the cube is still partly in the hole
+  tries: 6                          # insertion attempts in total (a retry picks the missed cube up again)
 
 navigation:
   map_name: "team8_map_v1"          # map the waypoints were recorded on

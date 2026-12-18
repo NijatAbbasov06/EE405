@@ -18,11 +18,12 @@ from cv_bridge import CvBridge
 ROOT = Path.home() / "ros2_ws/src/mission_manager"
 REF_DIR = ROOT / "zone_refs"
 PICTURES = {"apple", "bicycle", "bird", "cat", "cow", "dog", "horse", "plane", "zebra"}
+MIN_VOTES = 1  # frames (of --frames) that must agree before a label is accepted
 
 
 class Camera(Node):
-    def __init__(self):
-        super().__init__("zone_identification")
+    def __init__(self, context=None):
+        super().__init__("zone_identification", context=context)
         self.bridge = CvBridge()
         self.frame = None
         self.sequence = 0
@@ -184,6 +185,84 @@ class ZoneRecognizer:
         return best
 
 
+_recognizer = []
+
+
+def recognizer():
+    """SIFT features of the 9 reference pictures, computed once per process."""
+    if not _recognizer:
+        _recognizer.append(ZoneRecognizer())
+    return _recognizer[0]
+
+
+def identify(waypoint, frames=12):
+    """main() for the mission scan, in this process: own ROS context, cached references. Returns the result."""
+    from rclpy.context import Context
+    from rclpy.executors import SingleThreadedExecutor
+    from rclpy.signals import SignalHandlerOptions
+
+    rec = recognizer()
+    context = Context()
+    rclpy.init(args=[], context=context, signal_handler_options=SignalHandlerOptions.NO)
+    camera = Camera(context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(camera)
+    votes, observations, latest_debug = [], [], None
+    last_sequence, last_sample = -1, 0.0
+    try:
+        deadline = time.monotonic() + 60
+        while context.ok() and len(observations) < frames and time.monotonic() < deadline:
+            executor.spin_once(timeout_sec=0.1)
+            if camera.frame is None or camera.sequence == last_sequence:
+                continue
+            if time.monotonic() - last_sample < 0.3:
+                continue
+            last_sequence, last_sample = camera.sequence, time.monotonic()
+            frame = camera.frame.copy()
+            result = rec.recognize(frame)
+            latest_debug = frame
+            if result is None:
+                observations.append(None)
+                print(f"Frame {len(observations)}: UNKNOWN", flush=True)
+                continue
+            label = result["label"]
+            votes.append(label)
+            observations.append(label)
+            latest_debug = frame.copy()
+            cv2.polylines(latest_debug, [np.rint(result["polygon"]).astype(np.int32)], True, (0, 255, 0), 2)
+            cv2.putText(latest_debug, label, (15, 35), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+            print(f"Frame {len(observations)}: {label} | inliers={result['inliers']} | "
+                  f"score={result['score']:.1f}", flush=True)
+    finally:
+        executor.shutdown()
+        camera.destroy_node()
+        rclpy.try_shutdown(context=context)
+
+    if not observations:
+        raise RuntimeError("No camera images received. Check camera node.")
+
+    counts = Counter(votes)
+    leaders = counts.most_common(2)
+    best_label, best_count = leaders[0] if leaders else (None, 0)
+    agreement = best_count / len(votes) if votes else 0.0
+    recognized = bool(leaders) and best_count >= MIN_VOTES and (
+        len(leaders) == 1 or best_count > leaders[1][1]
+    )
+    result = {
+        "waypoint": waypoint,
+        "status": "recognized" if recognized else "uncertain",
+        "label": best_label if recognized else None,
+        "vote_agreement": round(agreement, 3),
+        "frames": len(observations),
+        "votes": dict(counts),
+    }
+    (Path.home() / f"zone_{waypoint}_result.json").write_text(json.dumps(result, indent=2))
+    if latest_debug is not None:
+        cv2.imwrite(str(Path.home() / f"zone_{waypoint}_debug.jpg"), latest_debug)
+    print(f"Zone {waypoint}: {json.dumps(result)}", flush=True)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -277,7 +356,7 @@ def main():
 
         # Unknown frames abstain. Retry if two picture labels tie.
         agreement = best_count / len(votes) if votes else 0.0
-        recognized = bool(leaders) and (
+        recognized = bool(leaders) and best_count >= MIN_VOTES and (
             len(leaders) == 1 or best_count > leaders[1][1]
         )
 
