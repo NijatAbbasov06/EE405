@@ -1,0 +1,16 @@
+{
+ "action": "place",
+ "target": "chair",
+ "look": "chair_near",
+ "joints_rad": [
+  -0.0042,
+  0.0335,
+  1.2441,
+  1.9059,
+  -0.0042
+ ],
+ "yolo": [
+  "chair 0.94",
+  "cube_red 0.38"
+ ]
+}

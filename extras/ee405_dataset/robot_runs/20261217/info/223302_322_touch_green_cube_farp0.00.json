@@ -1,0 +1,16 @@
+{
+ "action": "touch",
+ "target": "green_cube",
+ "look": "far+0.00",
+ "joints_rad": [
+  0.0042,
+  0.5739,
+  0.4524,
+  1.9478,
+  0.0
+ ],
+ "yolo": [
+  "chair 0.94",
+  "cube_red 0.92"
+ ]
+}

@@ -1,62 +1,10 @@
 {
-  "scan_id": "cdcf72cba50b45bf83da6d87d4bab605",
+  "scan_id": "8a21ef5cf3c346d0a91622185ef12574",
   "scan_status": "complete",
   "zones": {
     "A": {
-      "picture": "plane",
-      "label": "plane",
-      "vote_agreement": 1.0,
-      "free_spots": [],
-      "cubes": [],
-      "cubes_observed": true,
-      "cube_detections": [
-        {
-          "label": "green_cube",
-          "class_id": 3,
-          "model_class": "cube_green",
-          "bbox": [
-            267.9,
-            277.3,
-            318.8,
-            347.9
-          ],
-          "confidence": 0.941
-        }
-      ],
-      "object_detections": [
-        {
-          "label": "chair",
-          "class_id": 1,
-          "model_class": "chair",
-          "bbox": [
-            17.9,
-            225.5,
-            550.8,
-            360.0
-          ],
-          "confidence": 0.837
-        }
-      ],
-      "cube_frame": {
-        "topic": "/depth_cam/rgb/image_raw",
-        "frame_id": "depth_cam_color_optical_frame",
-        "stamp": {
-          "sec": 1797552469,
-          "nanosec": 181163008
-        }
-      },
-      "object_frame": {
-        "topic": "/depth_cam/rgb/image_raw",
-        "frame_id": "depth_cam_color_optical_frame",
-        "stamp": {
-          "sec": 1797552469,
-          "nanosec": 181163008
-        }
-      }
-    },
-    "B": {
-      "picture": "bicycle",
-      "label": "bicycle",
+      "picture": "horse",
+      "label": "horse",
       "vote_agreement": 1.0,
       "free_spots": [],
       "cubes": [],
@@ -68,34 +16,97 @@
           "class_id": 5,
           "model_class": "hole",
           "bbox": [
-            261.4,
-            171.4,
-            313.4,
-            199.1
+            424.0,
+            169.2,
+            472.9,
+            192.9
           ],
-          "confidence": 0.943
+          "confidence": 0.924
         }
       ],
       "cube_frame": {
         "topic": "/depth_cam/rgb/image_raw",
         "frame_id": "depth_cam_color_optical_frame",
         "stamp": {
-          "sec": 1797552510,
-          "nanosec": 925657088
+          "sec": 1797585619,
+          "nanosec": 809426944
         }
       },
       "object_frame": {
         "topic": "/depth_cam/rgb/image_raw",
         "frame_id": "depth_cam_color_optical_frame",
         "stamp": {
-          "sec": 1797552510,
-          "nanosec": 925657088
+          "sec": 1797585619,
+          "nanosec": 809426944
+        }
+      }
+    },
+    "B": {
+      "picture": "cow",
+      "label": "cow",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            78.6,
+            245.9,
+            594.9,
+            360.0
+          ],
+          "confidence": 0.632
+        },
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            407.4,
+            0.0,
+            639.8,
+            273.2
+          ],
+          "confidence": 0.551
+        },
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            0.6,
+            0.0,
+            237.3,
+            260.2
+          ],
+          "confidence": 0.497
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797585640,
+          "nanosec": 846489088
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797585640,
+          "nanosec": 846489088
         }
       }
     },
     "C": {
-      "picture": "cow",
-      "label": "cow",
+      "picture": "bird",
+      "label": "bird",
       "vote_agreement": 1.0,
       "free_spots": [],
       "cubes": [
@@ -108,12 +119,12 @@
           "class_id": 2,
           "model_class": "cube_blue",
           "bbox": [
-            462.9,
-            250.4,
-            531.9,
-            321.0
+            336.6,
+            284.5,
+            391.5,
+            357.4
           ],
-          "confidence": 0.953
+          "confidence": 0.873
         }
       ],
       "object_detections": [
@@ -122,40 +133,28 @@
           "class_id": 1,
           "model_class": "chair",
           "bbox": [
-            278.9,
-            173.7,
-            639.0,
-            359.9
-          ],
-          "confidence": 0.921
-        },
-        {
-          "label": "chair",
-          "class_id": 1,
-          "model_class": "chair",
-          "bbox": [
-            1.1,
-            0.0,
-            294.1,
+            109.2,
+            232.2,
+            623.3,
             360.0
           ],
-          "confidence": 0.443
+          "confidence": 0.817
         }
       ],
       "cube_frame": {
         "topic": "/depth_cam/rgb/image_raw",
         "frame_id": "depth_cam_color_optical_frame",
         "stamp": {
-          "sec": 1797552549,
-          "nanosec": 800898048
+          "sec": 1797585673,
+          "nanosec": 869853952
         }
       },
       "object_frame": {
         "topic": "/depth_cam/rgb/image_raw",
         "frame_id": "depth_cam_color_optical_frame",
         "stamp": {
-          "sec": 1797552549,
-          "nanosec": 800898048
+          "sec": 1797585673,
+          "nanosec": 869853952
         }
       }
     }
@@ -164,25 +163,25 @@
     "chair": {
       "waypoint": "C",
       "source": "yolo",
-      "confidence": 0.921,
+      "confidence": 0.817,
       "bbox": [
-        278.9,
-        173.7,
-        639.0,
-        359.9
+        109.2,
+        232.2,
+        623.3,
+        360.0
       ],
       "class_id": 1,
       "model_class": "chair"
     },
     "hole": {
-      "waypoint": "B",
+      "waypoint": "A",
       "source": "yolo",
-      "confidence": 0.943,
+      "confidence": 0.924,
       "bbox": [
-        261.4,
-        171.4,
-        313.4,
-        199.1
+        424.0,
+        169.2,
+        472.9,
+        192.9
       ],
       "class_id": 5,
       "model_class": "hole"
@@ -190,8 +189,5 @@
   },
   "robot": {
     "holding": null
-  },
-  "inserted": [
-    "green_cube"
-  ]
+  }
 }

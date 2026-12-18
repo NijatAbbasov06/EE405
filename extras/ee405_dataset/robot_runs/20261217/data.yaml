@@ -1,0 +1,12 @@
+path: .
+train: images
+val: images
+kpt_shape: [4, 3]
+flip_idx: [1, 0, 3, 2]
+names:
+  0: button
+  1: chair
+  2: cube_blue
+  3: cube_green
+  4: cube_red
+  5: hole

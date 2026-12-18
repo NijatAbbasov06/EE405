@@ -1,0 +1,197 @@
+{
+  "scan_id": "81ece68965f9461185811fe2f09388a1",
+  "scan_status": "complete",
+  "zones": {
+    "A": {
+      "picture": "plane",
+      "label": "plane",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "blue_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "blue_cube",
+          "class_id": 2,
+          "model_class": "cube_blue",
+          "bbox": [
+            344.5,
+            268.3,
+            401.0,
+            337.3
+          ],
+          "confidence": 0.772
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            80.5,
+            220.7,
+            595.5,
+            360.0
+          ],
+          "confidence": 0.891
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568133,
+          "nanosec": 992481024
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568133,
+          "nanosec": 992481024
+        }
+      }
+    },
+    "B": {
+      "picture": "bicycle",
+      "label": "bicycle",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "red_cube",
+          "class_id": 4,
+          "model_class": "cube_red",
+          "bbox": [
+            303.0,
+            301.5,
+            440.2,
+            360.0
+          ],
+          "confidence": 0.348
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "red_button",
+          "class_id": 0,
+          "model_class": "button",
+          "bbox": [
+            284.2,
+            94.7,
+            340.8,
+            150.0
+          ],
+          "confidence": 0.302
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568154,
+          "nanosec": 961584896
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568154,
+          "nanosec": 961584896
+        }
+      }
+    },
+    "C": {
+      "picture": "cat",
+      "label": "cat",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "red_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "red_cube",
+          "class_id": 4,
+          "model_class": "cube_red",
+          "bbox": [
+            363.5,
+            277.8,
+            429.4,
+            359.6
+          ],
+          "confidence": 0.898
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            135.2,
+            228.9,
+            639.7,
+            360.0
+          ],
+          "confidence": 0.863
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568183,
+          "nanosec": 338727936
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568183,
+          "nanosec": 338727936
+        }
+      }
+    }
+  },
+  "objects": {
+    "chair": {
+      "waypoint": "A",
+      "source": "yolo",
+      "confidence": 0.891,
+      "bbox": [
+        80.5,
+        220.7,
+        595.5,
+        360.0
+      ],
+      "class_id": 1,
+      "model_class": "chair"
+    },
+    "red_button": {
+      "waypoint": "B",
+      "source": "yolo",
+      "confidence": 0.302,
+      "bbox": [
+        284.2,
+        94.7,
+        340.8,
+        150.0
+      ],
+      "class_id": 0,
+      "model_class": "button"
+    }
+  },
+  "robot": {
+    "holding": null
+  }
+}

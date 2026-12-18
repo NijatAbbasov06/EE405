@@ -1,0 +1,61 @@
+{
+  "scan_id": "a787125b04e74a3585796256625b1f4b",
+  "scan_status": "failed",
+  "zones": {
+    "A": {
+      "picture": "plane",
+      "label": "plane",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "blue_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "blue_cube",
+          "class_id": 2,
+          "model_class": "cube_blue",
+          "bbox": [
+            309.0,
+            252.1,
+            373.3,
+            327.3
+          ],
+          "confidence": 0.963
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            68.8,
+            242.4,
+            583.6,
+            360.0
+          ],
+          "confidence": 0.852
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797570783,
+          "nanosec": 929064960
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797570783,
+          "nanosec": 929064960
+        }
+      }
+    }
+  },
+  "objects": {}
+}

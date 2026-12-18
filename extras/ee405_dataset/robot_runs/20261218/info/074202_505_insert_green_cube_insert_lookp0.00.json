@@ -1,0 +1,16 @@
+{
+ "action": "insert",
+ "target": "green_cube",
+ "look": "insert_look+0.00",
+ "joints_rad": [
+  -0.0084,
+  -0.0754,
+  0.9341,
+  1.9436,
+  0.0
+ ],
+ "yolo": [
+  "hole 0.96",
+  "cube_green 0.23"
+ ]
+}

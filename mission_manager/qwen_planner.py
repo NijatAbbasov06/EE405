@@ -21,7 +21,8 @@ ROS_STATUS_TOPIC = "/mission_manager/planner_status"
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 MODEL_NAME = "qwen3.5:2b"
-OLLAMA_TIMEOUT = 180
+OLLAMA_TIMEOUT = 60       # s per Qwen try (on the GPU a plan took 2-24 s)
+NUM_CTX = 8192
 MAX_ACTIONS = 24
 MAX_ATTEMPTS = 3
 THINK = False          # True: Qwen's own thinking before the JSON (slower)
@@ -377,10 +378,11 @@ def query_qwen(instruction, inventory, previous_error=None, previous_reply=None)
         data=json.dumps({
             "model": MODEL_NAME,
             "stream": False,
+            "keep_alive": "5m",                     # unloaded right after planning; 5m only if that is missed
             "think": THINK,
             "format": schema_for_inventory(inventory),
             "options": {"temperature": 0.5 if previous_error else 0,
-                        "num_predict": 4096 if THINK else 1600, "num_ctx": 8192},
+                        "num_predict": 4096 if THINK else 1600, "num_ctx": NUM_CTX},
             "messages": messages,
         }).encode("utf-8"),
         headers={"Content-Type": "application/json"},
@@ -424,6 +426,95 @@ def validate_reply(reply):
             require(valid, f"Invalid {name}.{field}")
 
     return actions
+
+
+def warm_up():
+    """Load Qwen now and keep it loaded, with the context size the plans use (a different size would reload it).
+    Prints how much of it is on the GPU. Never raises."""
+    base = OLLAMA_URL.rsplit("/api/", 1)[0]
+    try:
+        request = urllib.request.Request(
+            base + "/api/generate", headers={"Content-Type": "application/json"},
+            data=json.dumps({"model": MODEL_NAME, "keep_alive": "5m", "options": {"num_ctx": NUM_CTX}}).encode())
+        urllib.request.urlopen(request, timeout=3 * OLLAMA_TIMEOUT).read()
+        with urllib.request.urlopen(base + "/api/ps", timeout=5) as response:
+            loaded = [m for m in json.load(response).get("models", []) if m.get("name") == MODEL_NAME]
+        if loaded and loaded[0].get("size"):
+            share = 100 * loaded[0].get("size_vram", 0) / loaded[0]["size"]
+            print(f"PLANNER: {MODEL_NAME} loaded, {share:.0f}% on the GPU"
+                  + ("" if share > 99 else "  <-- NOT all on the GPU: plans will be slow (too little free memory)"),
+                  flush=True)
+    except (OSError, ValueError) as error:
+        print(f"PLANNER: could not load {MODEL_NAME} in advance: {error}", flush=True)
+
+
+def gpu_share():
+    """Percent of Qwen on the GPU, or None when Qwen is not loaded."""
+    base = OLLAMA_URL.rsplit("/api/", 1)[0]
+    with urllib.request.urlopen(base + "/api/ps", timeout=5) as response:
+        loaded = [m for m in json.load(response).get("models", []) if m.get("name") == MODEL_NAME]
+    if not loaded or not loaded[0].get("size"):
+        return None
+    return 100 * loaded[0].get("size_vram", 0) / loaded[0]["size"]
+
+
+def unload_qwen():
+    """Take Qwen out of memory now and wait until it is gone (max 10 s). Never raises."""
+    import time
+    base = OLLAMA_URL.rsplit("/api/", 1)[0]
+    try:
+        request = urllib.request.Request(
+            base + "/api/generate", headers={"Content-Type": "application/json"},
+            data=json.dumps({"model": MODEL_NAME, "keep_alive": 0}).encode())
+        urllib.request.urlopen(request, timeout=30).read()
+        for _ in range(40):
+            if gpu_share() is None:
+                print(f"PLANNER: {MODEL_NAME} unloaded", flush=True)
+                return
+            time.sleep(0.25)
+        print(f"PLANNER: {MODEL_NAME} still loaded after 10 s", flush=True)
+    except (OSError, ValueError) as error:
+        print(f"PLANNER: could not unload {MODEL_NAME}: {error}", flush=True)
+
+
+def python_fallback(instruction, world, validate_route, result):
+    """Qwen gave no usable plan: the earlier rule planner (qwen_planner_before.py, fixed sentence patterns) writes
+    it. Returns a ready plan or None. Printed clearly, because this plan is not from the LLM."""
+    try:
+        import qwen_planner_before as rules
+        rule_world = deepcopy(world)
+        for record in rule_world["zones"].values():
+            if not record.get("free_spots"):            # scans write []: place_cube finds the real spot
+                record["free_spots"] = ["spot_1", "spot_2", "spot_3"]
+        old = rules.plan_mission(instruction, rule_world, offline=True)
+        if old.get("status") != "ready":
+            print(f"PLANNER: Python fallback could not plan either: {old.get('reason')}", flush=True)
+            return None
+        actions = []
+        for step in old["actions"]:
+            step = {k: v for k, v in step.items() if k not in ("placement", "spot", "level", "support_level")}
+            if step["action"] == "place_cube":
+                step.setdefault("target", "chair")
+            actions.append(step)
+        inventory = build_inventory(world)
+        actions = add_missing_drives(actions, inventory)
+        holding = inventory["holding"]
+        for step in actions:
+            if step["action"] == "pick_cube":
+                holding = step["cube"]
+            elif step["action"] in {"place_cube", "stack_cube", "insert_cube"}:
+                holding = None
+        candidate = {**result, "status": "ready", "actions": actions, "holding": holding,
+                     "return_home": holding is None, "world_source": "observed", "planner": "python_fallback"}
+        if validate_route is not None:
+            validate_route(candidate)
+            candidate["validated"] = True
+    except Exception as error:                        # the fallback must never break planning
+        print(f"PLANNER: Python fallback failed: {type(error).__name__}: {error}", flush=True)
+        return None
+    print("PLANNER: Qwen gave no plan, so this plan was made by the Python rule planner (qwen_planner_before.py)",
+          flush=True)
+    return candidate
 
 
 def plan_mission(instruction, world=None, *, validate_route=None):
@@ -477,7 +568,14 @@ def plan_mission(instruction, world=None, *, validate_route=None):
             except (RuntimeError, ValueError, KeyError, TypeError) as error:
                 previous_error = readable(str(error), inventory["waypoints"])
                 previous_reply = reply
+            except OSError as error:                  # no answer within OLLAMA_TIMEOUT: another try is as slow
+                previous_error = f"Qwen did not answer within {OLLAMA_TIMEOUT} s ({error})"
+                print(f"PLANNER: {previous_error}", flush=True)
+                break
 
+        fallback = python_fallback(instruction, world, validate_route, result)
+        if fallback is not None:
+            return fallback
         raise ValueError(previous_error or "Qwen did not return a valid plan")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return {**result, "status": "cannot_plan", "reason": str(error)}

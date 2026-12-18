@@ -1,0 +1,17 @@
+{
+ "action": "pick",
+ "target": "red_cube",
+ "look": "check",
+ "joints_rad": [
+  -0.0042,
+  0.5697,
+  0.444,
+  1.9268,
+  -0.0084
+ ],
+ "yolo": [
+  "cube_blue 0.96",
+  "chair 0.89",
+  "chair 0.43"
+ ]
+}

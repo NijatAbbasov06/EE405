@@ -1,0 +1,46 @@
+{
+  "scan_id": "981f44f506014a89b84002b8fa74e4ab",
+  "scan_status": "failed",
+  "zones": {
+    "A": {
+      "picture": "horse",
+      "label": "horse",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [],
+      "object_detections": [
+        {
+          "label": "hole",
+          "class_id": 5,
+          "model_class": "hole",
+          "bbox": [
+            0.0,
+            147.1,
+            38.6,
+            173.4
+          ],
+          "confidence": 0.74
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797585461,
+          "nanosec": 102478080
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797585461,
+          "nanosec": 102478080
+        }
+      }
+    }
+  },
+  "objects": {}
+}

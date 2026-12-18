@@ -1,0 +1,174 @@
+17:19:25 Qwen loaded in 17.6 s
+17:19:39 
+17:19:39 ========== REFERENCE IMAGES ==========
+17:19:40 apple: 245 keypoints
+17:19:40 bicycle: 1801 keypoints
+17:19:40 bird: 667 keypoints
+17:19:40 cat: 978 keypoints
+17:19:41 cow: 527 keypoints
+17:19:41 dog: 382 keypoints
+17:19:41 horse: 776 keypoints
+17:19:42 plane: 252 keypoints
+17:19:42 zebra: 1129 keypoints
+17:19:42 Preloaded in 32.0 s
+17:19:42 Old world file moved to zone_map.before_start_20261218-171939.json; the scan starts fresh
+17:19:43 PLANNER: qwen3.5:2b unloaded
+17:19:43 LIVE ready
+17:19:43 LIVE scanning A, B, C
+17:19:43 Scanning waypoint A
+17:19:44 Target: Zone A
+17:19:44 {
+17:19:44   "x": 1.4576,
+17:19:45   "y": 1.4297,
+17:19:45   "yaw_rad": -0.02108,
+17:19:45   "yaw_deg": -1.21
+17:19:45 }
+17:19:45 
+17:19:46 ========== PATH CHECK ==========
+17:19:46 Path contains 82 poses
+17:19:46 Planned path length: 2.22 m
+17:19:47 PATH CHECK PASSED
+17:19:47 
+17:19:47 ========== AUTONOMOUS NAVIGATION ==========
+17:19:47 Robot movement is now enabled.
+17:19:48 Goal accepted. Navigating...
+17:19:48 Distance remaining: 0.00 m
+17:19:48 Distance remaining: 1.28 m
+17:19:48 Distance remaining: 1.02 m
+17:19:49 Distance remaining: 0.39 m
+17:19:52 Distance remaining: 0.11 m
+17:19:55 Distance remaining: 0.06 m
+17:19:58 Distance remaining: 0.06 m
+17:20:01 Distance remaining: 0.06 m
+17:20:04 Distance remaining: 0.07 m
+17:20:07 Distance remaining: 0.07 m
+17:20:10 Distance remaining: 0.06 m
+17:20:11 
+17:20:11 Nav2 goal reached
+17:20:11 
+17:20:12 ========== FINAL APPROACH ==========
+17:20:13 Final error: 1.0 cm, -0.4 deg
+17:20:14 
+17:20:14 NAVIGATION SUCCESSFUL
+17:20:15 Frame 1: horse | inliers=36 | score=22.0
+17:20:15 Frame 2: horse | inliers=38 | score=24.9
+17:20:16 Frame 3: horse | inliers=38 | score=22.9
+17:20:16 Frame 4: horse | inliers=39 | score=23.0
+17:20:16 Frame 5: horse | inliers=34 | score=16.5
+17:20:16 Frame 6: horse | inliers=39 | score=24.9
+17:20:17 Frame 7: horse | inliers=37 | score=19.8
+17:20:17 Frame 8: horse | inliers=39 | score=23.8
+17:20:17 Frame 9: horse | inliers=35 | score=19.8
+17:20:18 Frame 10: horse | inliers=41 | score=23.0
+17:20:18 Frame 11: horse | inliers=40 | score=23.5
+17:20:19 Frame 12: UNKNOWN
+17:20:19 Zone A: {"waypoint": "A", "status": "recognized", "label": "horse", "vote_agreement": 1.0, "frames": 12, "votes": {"horse": 11}}
+17:20:20 A: horse, cubes: []
+17:20:21 Scanning waypoint B
+17:20:21 Target: Zone B
+17:20:21 {
+17:20:21   "x": 0.2435,
+17:20:21   "y": 1.4334,
+17:20:22   "yaw_rad": 3.13816,
+17:20:22   "yaw_deg": 179.8
+17:20:22 }
+17:20:22 
+17:20:23 ========== PATH CHECK ==========
+17:20:23 Path contains 48 poses
+17:20:23 Planned path length: 1.22 m
+17:20:23 PATH CHECK PASSED
+17:20:24 
+17:20:24 ========== AUTONOMOUS NAVIGATION ==========
+17:20:24 Robot movement is now enabled.
+17:20:24 Goal accepted. Navigating...
+17:20:25 Distance remaining: 0.00 m
+17:20:25 Distance remaining: 0.69 m
+17:20:26 Distance remaining: 0.15 m
+17:20:29 Distance remaining: 0.03 m
+17:20:30 
+17:20:30 Nav2 goal reached
+17:20:30 
+17:20:30 ========== FINAL APPROACH ==========
+17:20:34 Final error: 0.5 cm, -1.0 deg
+17:20:34 
+17:20:34 NAVIGATION SUCCESSFUL
+17:20:35 Frame 1: cow | inliers=27 | score=14.0
+17:20:35 Frame 2: cow | inliers=27 | score=19.2
+17:20:36 Frame 3: cow | inliers=24 | score=14.8
+17:20:36 Frame 4: cow | inliers=27 | score=14.9
+17:20:36 Frame 5: cow | inliers=23 | score=13.6
+17:20:37 Frame 6: cow | inliers=28 | score=15.7
+17:20:37 Frame 7: cow | inliers=26 | score=17.8
+17:20:37 Frame 8: cow | inliers=27 | score=17.4
+17:20:38 Frame 9: cow | inliers=25 | score=15.2
+17:20:38 Frame 10: cow | inliers=22 | score=14.7
+17:20:38 Frame 11: cow | inliers=26 | score=15.4
+17:20:39 Frame 12: cow | inliers=28 | score=16.3
+17:20:39 Zone B: {"waypoint": "B", "status": "recognized", "label": "cow", "vote_agreement": 1.0, "frames": 12, "votes": {"cow": 12}}
+17:20:41 B: cow, cubes: []
+17:20:41 Scanning waypoint C
+17:20:41 Target: Zone C
+17:20:41 {
+17:20:42   "x": 0.2987,
+17:20:42   "y": -1.2286,
+17:20:42   "yaw_rad": 3.13249,
+17:20:42   "yaw_deg": 179.48
+17:20:43 }
+17:20:43 
+17:20:43 ========== PATH CHECK ==========
+17:20:43 Path contains 153 poses
+17:20:43 Planned path length: 3.86 m
+17:20:44 PATH CHECK PASSED
+17:20:44 
+17:20:44 ========== AUTONOMOUS NAVIGATION ==========
+17:20:44 Robot movement is now enabled.
+17:20:45 Goal accepted. Navigating...
+17:20:45 Distance remaining: 0.00 m
+17:20:45 Distance remaining: 3.82 m
+17:20:47 Distance remaining: 3.31 m
+17:20:50 Distance remaining: 2.82 m
+17:20:53 Distance remaining: 2.12 m
+17:20:56 Distance remaining: 1.32 m
+17:20:59 Distance remaining: 0.61 m
+17:21:02 Distance remaining: 0.11 m
+17:21:04 
+17:21:04 Nav2 goal reached
+17:21:04 
+17:21:04 ========== FINAL APPROACH ==========
+17:21:06 Final error: 0.9 cm, 0.7 deg
+17:21:07 
+17:21:07 NAVIGATION SUCCESSFUL
+17:21:08 Frame 1: bird | inliers=38 | score=26.7
+17:21:08 Frame 2: bird | inliers=32 | score=26.9
+17:21:09 Frame 3: bird | inliers=32 | score=26.9
+17:21:09 Frame 4: bird | inliers=37 | score=26.8
+17:21:09 Frame 5: bird | inliers=36 | score=28.8
+17:21:10 Frame 6: bird | inliers=31 | score=28.3
+17:21:10 Frame 7: bird | inliers=40 | score=34.0
+17:21:10 Frame 8: bird | inliers=30 | score=23.7
+17:21:11 Frame 9: bird | inliers=34 | score=28.9
+17:21:11 Frame 10: bird | inliers=36 | score=26.4
+17:21:11 Frame 11: bird | inliers=38 | score=32.1
+17:21:12 Frame 12: bird | inliers=31 | score=26.0
+17:21:12 Zone C: {"waypoint": "C", "status": "recognized", "label": "bird", "vote_agreement": 1.0, "frames": 12, "votes": {"bird": 12}}
+17:21:14 C: bird, cubes: ['blue_cube']
+17:21:14 Planning: Insert the cube in the bird's zone into the hole.
+17:21:14 GPU: YOLO models released for Qwen
+17:21:15 GPU: file cache dropped
+17:21:31 PLANNER: qwen3.5:2b loaded, 0% on the GPU  <-- NOT all on the GPU: plans will be slow (too little free memory)
+17:22:30 PLANNER: Qwen did not answer within 60 s (timed out)
+17:22:30 PLANNER: Python fallback could not plan either: Unsupported or ambiguous instruction: 'insert the cube in the bird s zone into the hole'
+17:22:31 PLANNER: qwen3.5:2b unloaded
+17:22:32 /home/ubuntu/.local/lib/python3.10/site-packages/numpy/core/getlimits.py:549: UserWarning: The value of the smallest subnormal for <class 'numpy.float64'> type is zero.
+17:22:32   setattr(self, word, getattr(machar, word).flat[0])
+17:22:33 /home/ubuntu/.local/lib/python3.10/site-packages/numpy/core/getlimits.py:89: UserWarning: The value of the smallest subnormal for <class 'numpy.float64'> type is zero.
+17:22:33   return self._float_to_str(self.smallest_subnormal)
+17:22:33 /home/ubuntu/.local/lib/python3.10/site-packages/numpy/core/getlimits.py:549: UserWarning: The value of the smallest subnormal for <class 'numpy.float32'> type is zero.
+17:22:33   setattr(self, word, getattr(machar, word).flat[0])
+17:22:33 /home/ubuntu/.local/lib/python3.10/site-packages/numpy/core/getlimits.py:89: UserWarning: The value of the smallest subnormal for <class 'numpy.float32'> type is zero.
+17:22:34   return self._float_to_str(self.smallest_subnormal)
+17:22:34 An NVIDIA GPU may be present on this machine, but a CUDA-enabled jaxlib is not installed. Falling back to cpu.
+17:22:34   camera mount: measured on 2026-12-17 02:08 (camera_extrinsics.json)
+17:22:35   YOLO: ee405_v8s_pose_v3.pt for boxes and classes, ee405_y26s_pose.pt for cube corners
+17:22:35 GPU: YOLO models loaded again
+17:22:35 STOPPED - Qwen did not answer within 60 s (timed out)

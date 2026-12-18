@@ -1,0 +1,181 @@
+{
+  "scan_id": "918e7a9fde064e45bb202771b1703fca",
+  "scan_status": "complete",
+  "zones": {
+    "A": {
+      "picture": "bicycle",
+      "label": "bicycle",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            102.7,
+            236.1,
+            619.7,
+            360.0
+          ],
+          "confidence": 0.765
+        },
+        {
+          "label": "hole",
+          "class_id": 5,
+          "model_class": "hole",
+          "bbox": [
+            329.5,
+            296.4,
+            390.2,
+            359.0
+          ],
+          "confidence": 0.557
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797584639,
+          "nanosec": 37864960
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797584639,
+          "nanosec": 37864960
+        }
+      }
+    },
+    "B": {
+      "picture": "plane",
+      "label": "plane",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "red_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "red_cube",
+          "class_id": 4,
+          "model_class": "cube_red",
+          "bbox": [
+            370.3,
+            274.2,
+            468.0,
+            360.0
+          ],
+          "confidence": 0.563
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            121.2,
+            224.6,
+            639.9,
+            360.0
+          ],
+          "confidence": 0.619
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797584658,
+          "nanosec": 154727936
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797584658,
+          "nanosec": 154727936
+        }
+      }
+    },
+    "C": {
+      "picture": "zebra",
+      "label": "zebra",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [],
+      "cubes_observed": true,
+      "cube_detections": [],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            11.4,
+            219.1,
+            536.8,
+            360.0
+          ],
+          "confidence": 0.905
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797584685,
+          "nanosec": 992293120
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797584685,
+          "nanosec": 992293120
+        }
+      }
+    }
+  },
+  "objects": {
+    "chair": {
+      "waypoint": "C",
+      "source": "yolo",
+      "confidence": 0.905,
+      "bbox": [
+        11.4,
+        219.1,
+        536.8,
+        360.0
+      ],
+      "class_id": 1,
+      "model_class": "chair"
+    },
+    "hole": {
+      "waypoint": "A",
+      "source": "yolo",
+      "confidence": 0.557,
+      "bbox": [
+        329.5,
+        296.4,
+        390.2,
+        359.0
+      ],
+      "class_id": 5,
+      "model_class": "hole"
+    }
+  },
+  "robot": {
+    "holding": null
+  }
+}

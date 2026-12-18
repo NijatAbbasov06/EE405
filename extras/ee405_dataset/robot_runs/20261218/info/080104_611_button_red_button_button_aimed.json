@@ -1,0 +1,16 @@
+{
+ "action": "button",
+ "target": "red_button",
+ "look": "button_aimed",
+ "joints_rad": [
+  0.1759,
+  0.2094,
+  0.8964,
+  1.9604,
+  -0.0042
+ ],
+ "yolo": [
+  "button 0.99",
+  "chair 0.97"
+ ]
+}

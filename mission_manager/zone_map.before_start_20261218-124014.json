@@ -1,0 +1,139 @@
+{
+  "scan_id": "aa960fe9c1634242ab3f22e5f10edda5",
+  "scan_status": "failed",
+  "zones": {
+    "A": {
+      "picture": "plane",
+      "label": "plane",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "blue_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "blue_cube",
+          "class_id": 2,
+          "model_class": "cube_blue",
+          "bbox": [
+            399.6,
+            293.4,
+            467.4,
+            359.7
+          ],
+          "confidence": 0.378
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            131.5,
+            230.1,
+            637.1,
+            360.0
+          ],
+          "confidence": 0.796
+        },
+        {
+          "label": "hole",
+          "class_id": 5,
+          "model_class": "hole",
+          "bbox": [
+            399.8,
+            293.5,
+            467.5,
+            359.7
+          ],
+          "confidence": 0.479
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568435,
+          "nanosec": 474684928
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568435,
+          "nanosec": 474684928
+        }
+      }
+    },
+    "B": {
+      "picture": "bicycle",
+      "label": "bicycle",
+      "vote_agreement": 1.0,
+      "free_spots": [],
+      "cubes": [
+        "red_cube"
+      ],
+      "cubes_observed": true,
+      "cube_detections": [
+        {
+          "label": "red_cube",
+          "class_id": 4,
+          "model_class": "cube_red",
+          "bbox": [
+            237.9,
+            296.1,
+            386.3,
+            360.0
+          ],
+          "confidence": 0.638
+        }
+      ],
+      "object_detections": [
+        {
+          "label": "chair",
+          "class_id": 1,
+          "model_class": "chair",
+          "bbox": [
+            50.2,
+            241.2,
+            568.8,
+            360.0
+          ],
+          "confidence": 0.689
+        },
+        {
+          "label": "red_button",
+          "class_id": 0,
+          "model_class": "button",
+          "bbox": [
+            334.0,
+            96.8,
+            392.1,
+            151.6
+          ],
+          "confidence": 0.39
+        }
+      ],
+      "cube_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568465,
+          "nanosec": 971851008
+        }
+      },
+      "object_frame": {
+        "topic": "/depth_cam/rgb/image_raw",
+        "frame_id": "depth_cam_color_optical_frame",
+        "stamp": {
+          "sec": 1797568465,
+          "nanosec": 971851008
+        }
+      }
+    }
+  },
+  "objects": {}
+}

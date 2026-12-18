@@ -15,7 +15,10 @@ from std_msgs.msg import String
 
 from mission_scan import scan_all_zones
 from navigate_to import ZONE_MAP, WAYPOINTS, navigate_to, resolve_waypoint
-from qwen_planner import ROS_COMMAND_TOPIC, ROS_PLAN_TOPIC, plan_mission
+from qwen_planner import ROS_COMMAND_TOPIC, ROS_PLAN_TOPIC, plan_mission, warm_up, unload_qwen, gpu_share
+import gc
+import sys
+import pick_cube_new
 from zone_inventory import verified_cube_action, write_json
 
 from pick_cube_new import pick_cube
@@ -282,6 +285,52 @@ def prepare_route(plan, world, world_path):
     return route, simulated
 
 
+def drop_file_cache():
+    """Jetson: CUDA does not count the Linux file cache as free, so Ollama put Qwen partly on the CPU (28%).
+    Dropping the cache (safe: only copies of files already on disk) lets Qwen load 100% on the GPU."""
+    try:
+        subprocess.run(["sync"], timeout=30)
+        r = subprocess.run(["sudo", "-n", "/usr/bin/tee", "/proc/sys/vm/drop_caches"], input=b"3",
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+        print("GPU: file cache dropped" if r.returncode == 0 else
+              f"GPU: could not drop the file cache: {r.stderr.decode(errors='replace').strip()}", flush=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"GPU: could not drop the file cache: {error}", flush=True)
+
+
+def qwen_gets_gpu():
+    """Before planning: this process lets go of its YOLO models, then Qwen is loaded alone, fully on the GPU."""
+    pick_cube_new._model = None                       # pick/place/insert/button YOLO models
+    gc.collect()                                      # scan YOLO leftovers
+    torch = sys.modules.get("torch")
+    try:
+        if torch is not None and torch.cuda.is_available():
+            torch.cuda.empty_cache()                  # give the freed GPU memory back
+    except Exception as error:
+        print(f"GPU: could not empty the torch cache: {error}", flush=True)
+    print("GPU: YOLO models released for Qwen", flush=True)
+    try:
+        share = gpu_share()
+    except (OSError, ValueError):
+        share = None
+    if share is not None and share < 99.5:            # loaded earlier partly on the CPU: load it again
+        unload_qwen()
+    drop_file_cache()
+    warm_up()                                         # prints "PLANNER: ... X% on the GPU"
+
+
+def gpu_back_to_actions(args):
+    """After planning: Qwen leaves memory, YOLO is loaded again for the actions."""
+    unload_qwen()
+    if args.execute:
+        try:
+            pick_cube_new._load()
+            print("GPU: YOLO models loaded again", flush=True)
+        except Exception as error:                    # the first action loads them again anyway
+            print(f"GPU: YOLO reload failed now ({type(error).__name__}: {error}), the first action loads it",
+                  flush=True)
+
+
 def run(node, text, args):
     path = ZONE_MAP
     world = json.loads(path.read_text()) if path.exists() else {}
@@ -312,11 +361,15 @@ def run(node, text, args):
         raise RuntimeError("A complete scan is required")
 
     node.report("Planning: " + text)
-    plan = plan_mission(
-        text,
-        world,
-        validate_route=lambda candidate: prepare_route(candidate, world, path),
-    )
+    qwen_gets_gpu()
+    try:
+        plan = plan_mission(
+            text,
+            world,
+            validate_route=lambda candidate: prepare_route(candidate, world, path),
+        )
+    finally:
+        gpu_back_to_actions(args)
 
     if plan.get("status") != "ready":
         raise RuntimeError(plan.get("reason", "Plan rejected"))
@@ -469,6 +522,7 @@ def main():
     try:
         while rclpy.ok():
             node.instruction = None
+            unload_qwen()                             # scan first; Qwen is loaded alone right before planning
             print("LIVE ready" if args.execute else "SIM ready", flush=True)
 
             while rclpy.ok() and node.instruction is None:
